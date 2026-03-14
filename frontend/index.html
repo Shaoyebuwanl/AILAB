@@ -1,0 +1,1842 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AILab - 商业级全栈开发舱</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@3.3.4/dist/vue.global.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        [v-cloak] { display: none !important; }
+        body { background-color: #09090b; color: #ededed; font-family: 'Inter', sans-serif; margin: 0; overflow: hidden; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
+
+        .fade-enter-active, .fade-leave-active { transition: opacity 0.28s ease; }
+        .fade-enter-from, .fade-leave-to { opacity: 0; }
+
+        .slide-up { animation: slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .soft-pop { animation: softPop 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.1) forwards; }
+        @keyframes softPop {
+            from { opacity: 0; transform: translateY(10px) scale(0.97); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .prose-custom h3 {
+            color: #60a5fa;
+            font-size: 1.15rem;
+            font-weight: 800;
+            margin: 1.5rem 0 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .prose-custom p {
+            margin-bottom: 1rem;
+            line-height: 1.7;
+            font-size: 0.95rem;
+            color: #a1a1aa;
+        }
+        .prose-custom code {
+            background: #18181b;
+            padding: 0.2rem 0.4rem;
+            border-radius: 6px;
+            color: #f472b6;
+            border: 1px solid #27272a;
+            font-family: 'Fira Code', monospace;
+            font-size: 0.85em;
+        }
+        .prose-custom blockquote {
+            border-left: 4px solid #3b82f6;
+            padding-left: 1rem;
+            margin: 1.5rem 0;
+            background: linear-gradient(to right, #18181b, transparent);
+            padding: 1rem;
+            border-radius: 0 8px 8px 0;
+            font-style: italic;
+            color: #d4d4d8;
+        }
+        .prose-custom ul {
+            list-style-type: disc;
+            padding-left: 1.5rem;
+            margin-bottom: 1rem;
+            color: #a1a1aa;
+            line-height: 1.7;
+        }
+
+        .vip-border { position: relative; }
+        .vip-border::before {
+            content: "";
+            position: absolute;
+            inset: -2px;
+            border-radius: 9999px;
+            background: linear-gradient(45deg, #fbbf24, #f59e0b, #d97706, #fbbf24);
+            background-size: 200% 200%;
+            animation: shine 3s linear infinite;
+            z-index: -1;
+        }
+        @keyframes shine {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .source-code-view { tab-size: 4; }
+
+        .course-meta-card {
+            background: linear-gradient(180deg, rgba(24,24,27,0.95), rgba(9,9,11,0.95));
+            border: 1px solid #27272a;
+            border-radius: 1rem;
+            padding: 1rem 1.1rem;
+            margin-top: 1rem;
+        }
+        .course-meta-title {
+            font-size: 0.78rem;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #60a5fa;
+            margin-bottom: 0.75rem;
+        }
+        .course-meta-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.65rem;
+        }
+        .course-meta-item {
+            background: #09090b;
+            border: 1px solid #27272a;
+            border-radius: 0.85rem;
+            padding: 0.85rem 0.95rem;
+        }
+        .course-meta-item-title {
+            color: #f4f4f5;
+            font-weight: 700;
+            font-size: 0.9rem;
+            margin-bottom: 0.25rem;
+        }
+        .course-meta-item-desc {
+            color: #a1a1aa;
+            font-size: 0.83rem;
+            line-height: 1.65;
+        }
+        .course-meta-link {
+            color: #60a5fa;
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-decoration: none;
+        }
+        .course-meta-link:hover {
+            color: #93c5fd;
+            text-decoration: underline;
+        }
+        .course-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            background: rgba(59,130,246,0.12);
+            border: 1px solid rgba(59,130,246,0.25);
+            color: #93c5fd;
+            border-radius: 999px;
+            padding: 0.35rem 0.75rem;
+            font-size: 0.75rem;
+            font-weight: 700;
+            margin-bottom: 1rem;
+        }
+        .course-goal-box {
+            background: linear-gradient(135deg, rgba(37,99,235,0.16), rgba(168,85,247,0.12));
+            border: 1px solid rgba(96,165,250,0.22);
+            border-radius: 1rem;
+            padding: 1rem 1.1rem;
+            margin-bottom: 1rem;
+        }
+        .course-goal-label {
+            color: #60a5fa;
+            font-size: 0.78rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 0.45rem;
+        }
+        .course-goal-text {
+            color: #e4e4e7;
+            font-size: 0.92rem;
+            line-height: 1.7;
+        }
+        .check-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.6rem;
+        }
+        .check-item {
+            background: #09090b;
+            border: 1px solid #27272a;
+            border-radius: 0.85rem;
+            padding: 0.85rem 0.95rem;
+            color: #d4d4d8;
+            font-size: 0.86rem;
+            line-height: 1.6;
+        }
+        .deliverable-box {
+            background: linear-gradient(135deg, rgba(34,197,94,0.12), rgba(59,130,246,0.08));
+            border: 1px solid rgba(34,197,94,0.22);
+            border-radius: 1rem;
+            padding: 1rem 1.1rem;
+            color: #e4e4e7;
+            font-size: 0.92rem;
+            line-height: 1.7;
+        }
+        .quiz-explanation-box {
+            margin-top: 1rem;
+            background: rgba(34,197,94,0.08);
+            border: 1px solid rgba(34,197,94,0.22);
+            color: #d4d4d8;
+            border-radius: 0.9rem;
+            padding: 0.95rem 1rem;
+            font-size: 0.84rem;
+            line-height: 1.65;
+        }
+
+        .ui-glass-panel {
+            background: linear-gradient(180deg, rgba(24,24,27,0.92), rgba(9,9,11,0.96));
+            border: 1px solid rgba(63,63,70,0.9);
+            box-shadow: 0 30px 90px rgba(0,0,0,0.55);
+            backdrop-filter: blur(16px);
+        }
+        .ui-toast {
+            position: fixed;
+            top: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 120;
+            min-width: 320px;
+            max-width: 560px;
+        }
+        .ui-toast-inner {
+            border-radius: 1rem;
+            padding: 0.95rem 1rem;
+            display: flex;
+            align-items: flex-start;
+            gap: 0.85rem;
+        }
+        .ui-toast-blue {
+            background: linear-gradient(135deg, rgba(29,78,216,0.18), rgba(59,130,246,0.12));
+            border: 1px solid rgba(59,130,246,0.28);
+        }
+        .ui-toast-green {
+            background: linear-gradient(135deg, rgba(22,163,74,0.18), rgba(34,197,94,0.12));
+            border: 1px solid rgba(34,197,94,0.28);
+        }
+        .ui-toast-yellow {
+            background: linear-gradient(135deg, rgba(202,138,4,0.18), rgba(250,204,21,0.10));
+            border: 1px solid rgba(250,204,21,0.26);
+        }
+        .ui-toast-red {
+            background: linear-gradient(135deg, rgba(185,28,28,0.18), rgba(248,113,113,0.10));
+            border: 1px solid rgba(248,113,113,0.26);
+        }
+
+        .ui-modal-shell {
+            width: min(92vw, 560px);
+            border-radius: 1.5rem;
+            padding: 1.35rem;
+            position: relative;
+            overflow: hidden;
+        }
+        .ui-modal-shell::before {
+            content: "";
+            position: absolute;
+            width: 240px;
+            height: 240px;
+            right: -90px;
+            top: -90px;
+            border-radius: 999px;
+            filter: blur(50px);
+            opacity: 0.25;
+            pointer-events: none;
+            background: radial-gradient(circle, rgba(59,130,246,0.9) 0%, transparent 70%);
+        }
+        .ui-modal-title {
+            color: #fff;
+            font-size: 1.2rem;
+            font-weight: 900;
+            margin-bottom: 0.35rem;
+        }
+        .ui-modal-body {
+            color: #c4c4cc;
+            font-size: 0.93rem;
+            line-height: 1.75;
+            white-space: pre-line;
+        }
+        .ui-bullet-box {
+            margin-top: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.55rem;
+        }
+        .ui-bullet-item {
+            border-radius: 0.9rem;
+            padding: 0.78rem 0.9rem;
+            background: #09090b;
+            border: 1px solid #27272a;
+            color: #d4d4d8;
+            font-size: 0.86rem;
+            line-height: 1.55;
+        }
+        .ui-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            border-radius: 999px;
+            padding: 0.35rem 0.7rem;
+            font-size: 0.72rem;
+            font-weight: 800;
+            margin-bottom: 0.95rem;
+        }
+        .ui-chip-blue {
+            background: rgba(59,130,246,0.14);
+            border: 1px solid rgba(59,130,246,0.25);
+            color: #93c5fd;
+        }
+        .ui-chip-yellow {
+            background: rgba(250,204,21,0.12);
+            border: 1px solid rgba(250,204,21,0.22);
+            color: #fde68a;
+        }
+        .ui-chip-green {
+            background: rgba(34,197,94,0.12);
+            border: 1px solid rgba(34,197,94,0.22);
+            color: #86efac;
+        }
+    </style>
+</head>
+<body>
+    <div id="app" v-cloak class="h-screen w-full flex overflow-x-auto relative selection:bg-blue-500/30 min-w-[1200px]">
+
+        <transition name="fade">
+            <div v-if="toast.show" class="ui-toast soft-pop">
+                <div class="ui-toast-inner ui-glass-panel"
+                     :class="toast.theme === 'green' ? 'ui-toast-green' : toast.theme === 'yellow' ? 'ui-toast-yellow' : toast.theme === 'red' ? 'ui-toast-red' : 'ui-toast-blue'">
+                    <div class="w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0"
+                         :class="toast.theme === 'green' ? 'bg-green-500/15 text-green-400' : toast.theme === 'yellow' ? 'bg-yellow-500/15 text-yellow-300' : toast.theme === 'red' ? 'bg-red-500/15 text-red-400' : 'bg-blue-500/15 text-blue-400'">
+                        {{ toast.icon }}
+                    </div>
+                    <div class="flex-1">
+                        <div class="text-white font-bold text-sm mb-1">{{ toast.title }}</div>
+                        <div class="text-zinc-300 text-sm leading-relaxed">{{ toast.message }}</div>
+                    </div>
+                    <button @click="closeToast" class="text-zinc-500 hover:text-white text-sm">✕</button>
+                </div>
+            </div>
+        </transition>
+
+        <transition name="fade">
+            <div v-if="feedbackModal.show" class="absolute inset-0 z-[130] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+                <div class="ui-modal-shell ui-glass-panel soft-pop">
+                    <div class="flex items-start justify-between gap-4 relative z-10">
+                        <div class="flex-1">
+                            <div class="ui-chip"
+                                 :class="feedbackModal.theme === 'green' ? 'ui-chip-green' : feedbackModal.theme === 'yellow' ? 'ui-chip-yellow' : 'ui-chip-blue'">
+                                <span>{{ feedbackModal.badgeIcon }}</span>
+                                <span>{{ feedbackModal.badge }}</span>
+                            </div>
+                            <div class="ui-modal-title">{{ feedbackModal.title }}</div>
+                            <div class="ui-modal-body">{{ feedbackModal.body }}</div>
+                            <div v-if="feedbackModal.bullets && feedbackModal.bullets.length" class="ui-bullet-box">
+                                <div v-for="(item, idx) in feedbackModal.bullets" :key="'fb-' + idx" class="ui-bullet-item">
+                                    {{ item }}
+                                </div>
+                            </div>
+                        </div>
+                        <button @click="closeFeedbackModal" class="text-zinc-500 hover:text-white text-sm relative z-10">✕</button>
+                    </div>
+
+                    <div class="mt-6 flex items-center justify-end gap-3 relative z-10">
+                        <button v-if="feedbackModal.cancelText"
+                                @click="handleFeedbackCancel"
+                                class="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-sm font-bold transition-all border border-zinc-700">
+                            {{ feedbackModal.cancelText }}
+                        </button>
+
+                        <button v-if="feedbackModal.secondaryText"
+                                @click="handleFeedbackSecondary"
+                                class="px-4 py-2 rounded-xl bg-zinc-700 hover:bg-zinc-600 text-white text-sm font-bold transition-all border border-zinc-600">
+                            {{ feedbackModal.secondaryText }}
+                        </button>
+
+                        <button @click="handleFeedbackConfirm"
+                                class="px-5 py-2 rounded-xl text-sm font-black transition-all"
+                                :class="feedbackModal.theme === 'green'
+                                    ? 'bg-green-500 hover:bg-green-400 text-black'
+                                    : feedbackModal.theme === 'yellow'
+                                    ? 'bg-yellow-400 hover:bg-yellow-300 text-black'
+                                    : 'bg-white hover:bg-zinc-200 text-black'">
+                            {{ feedbackModal.confirmText || '知道了' }}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </transition>
+
+        <transition name="fade">
+            <div v-if="isSystemLoading" class="absolute inset-0 z-[100] bg-[#09090b] flex flex-col items-center justify-center">
+                <div class="relative w-24 h-24 mb-8">
+                    <div class="absolute inset-0 border-t-2 border-blue-500 rounded-full animate-spin"></div>
+                    <div class="absolute inset-2 border-r-2 border-purple-500 rounded-full animate-spin" style="animation-direction: reverse; animation-duration: 1.5s;"></div>
+                    <div class="absolute inset-0 flex items-center justify-center font-bold text-xl text-white tracking-tighter">AI</div>
+                </div>
+                <h2 class="text-xl font-bold text-white mb-2 tracking-widest">AILAB CORE SYSTEM</h2>
+                <p class="text-zinc-500 text-sm animate-pulse">正在连接云端集群，拉取最新教学数据...</p>
+            </div>
+        </transition>
+
+        <transition name="fade">
+            <div v-if="!userToken && !isSystemLoading" class="absolute inset-0 z-[60] bg-[#09090b]/80 backdrop-blur-xl flex items-center justify-center">
+                <div class="bg-[#18181b]/80 border border-zinc-800 p-10 rounded-3xl w-[420px] shadow-2xl slide-up relative overflow-hidden transition-all duration-300">
+                    <div class="absolute -top-20 -right-20 w-40 h-40 bg-blue-600/20 blur-3xl rounded-full"></div>
+                    <div class="absolute -bottom-20 -left-20 w-40 h-40 bg-purple-600/20 blur-3xl rounded-full"></div>
+
+                    <div class="relative z-10">
+                        <div class="w-14 h-14 bg-gradient-to-br from-blue-600 to-purple-600 rounded-2xl flex items-center justify-center text-white font-bold text-2xl mb-6 shadow-lg shadow-blue-500/30">L</div>
+                        <h2 class="text-3xl font-bold text-white mb-2">{{ isLoginMode ? '欢迎回来' : '开发者注册' }}</h2>
+                        <p class="text-zinc-400 text-sm mb-6">{{ isLoginMode ? '登录 AILab，继续你的全栈架构之旅。' : '加入 AILab，你的代码与进度将被永久保存。' }}</p>
+
+                        <div class="space-y-4">
+                            <input v-model="loginForm.account" type="text" placeholder="手机号" class="w-full bg-[#09090b] border border-zinc-700 text-white px-5 py-3.5 rounded-xl outline-none focus:border-blue-500 text-sm transition-colors">
+
+                            <template v-if="!isLoginMode">
+                                <div class="flex gap-2 transition-all">
+                                    <input v-model="loginForm.code" type="text" placeholder="验证码" class="flex-1 bg-[#09090b] border border-zinc-700 text-white px-5 py-3.5 rounded-xl outline-none focus:border-blue-500 text-sm transition-colors">
+                                    <button @click="sendCode" :disabled="codeTimer > 0" class="px-4 bg-zinc-800 text-white text-sm font-bold rounded-xl hover:bg-zinc-700 transition-all disabled:opacity-50">
+                                        {{ codeTimer > 0 ? codeTimer + 's' : '获取验证码' }}
+                                    </button>
+                                </div>
+                                <input v-model="loginForm.username" type="text" placeholder="给自己取个响亮的开发者昵称" class="w-full bg-[#09090b] border border-zinc-700 text-white px-5 py-3.5 rounded-xl outline-none focus:border-blue-500 text-sm transition-colors">
+                            </template>
+
+                            <input v-model="loginForm.password" type="password" :placeholder="isLoginMode ? '输入密码' : '设置你的登录密码'" @keydown.enter="handleAuth" class="w-full bg-[#09090b] border border-zinc-700 text-white px-5 py-3.5 rounded-xl outline-none focus:border-blue-500 text-sm transition-colors">
+
+                            <button @click="handleAuth" :disabled="isLoggingIn" class="w-full bg-white text-black hover:bg-zinc-200 font-bold py-3.5 rounded-xl transition-all active:scale-[0.98] flex items-center justify-center gap-2 mt-2">
+                                <span v-if="isLoggingIn" class="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></span>
+                                {{ isLoggingIn ? (isLoginMode ? '验证云端数据库...' : '云端注册落库中...') : (isLoginMode ? '登录工作台' : '授权并注册') }}
+                            </button>
+
+                            <div class="text-center mt-6">
+                                <button @click="isLoginMode = !isLoginMode" class="text-sm text-zinc-400 hover:text-white transition-colors">
+                                    {{ isLoginMode ? '还没有账号？立即注册 →' : '已有账号？直接登录 →' }}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </transition>
+
+        <transition name="fade">
+            <div v-if="showProfileModal" class="absolute inset-0 z-[80] bg-black/80 backdrop-blur-md flex items-center justify-center">
+                <div class="bg-[#18181b] border border-zinc-800 p-8 rounded-3xl w-[450px] slide-up shadow-2xl relative">
+                    <div class="flex justify-between items-center mb-6">
+                        <h3 class="text-xl font-bold text-white">开发者资料完善</h3>
+                        <button @click="showProfileModal = false" class="text-zinc-500 hover:text-white transition-colors">✕</button>
+                    </div>
+                    <div class="flex flex-col items-center mb-6">
+                        <div class="relative group cursor-pointer" @click="triggerUpload">
+                            <img :src="editProfile.avatar || userInfo?.profile?.avatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + (userInfo?.username || 'user')" class="w-20 h-20 rounded-full bg-zinc-800 border-2 border-zinc-700 object-cover">
+                            <div class="absolute inset-0 bg-black/50 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                <span class="text-white font-bold text-xs">更换</span>
+                            </div>
+                            <input type="file" ref="avatarInput" @change="handleAvatarChange" accept="image/*" class="hidden">
+                        </div>
+                        <span class="text-xs text-zinc-500 mt-2">点击更换头像</span>
+                    </div>
+
+                    <div class="space-y-4 w-full">
+                        <div>
+                            <label class="text-xs text-zinc-400 block mb-1">开发者代号</label>
+                            <input v-model="editProfile.username" type="text" class="w-full bg-[#09090b] border border-zinc-700 text-white px-4 py-2.5 rounded-xl outline-none focus:border-blue-500 text-sm">
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="text-xs text-zinc-400 block mb-1">年龄</label>
+                                <input v-model="editProfile.age" type="number" class="w-full bg-[#09090b] border border-zinc-700 text-white px-4 py-2.5 rounded-xl outline-none focus:border-blue-500 text-sm" placeholder="如：25">
+                            </div>
+                            <div>
+                                <label class="text-xs text-zinc-400 block mb-1">手机号</label>
+                                <input v-model="editProfile.phone" type="tel" class="w-full bg-[#09090b] border border-zinc-700 text-white px-4 py-2.5 rounded-xl outline-none focus:border-blue-500 text-sm" placeholder="输入手机号">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="text-xs text-zinc-400 block mb-1">联系邮箱</label>
+                            <input v-model="editProfile.email" type="email" class="w-full bg-[#09090b] border border-zinc-700 text-white px-4 py-2.5 rounded-xl outline-none focus:border-blue-500 text-sm" placeholder="your@email.com">
+                        </div>
+
+                        <button @click="saveProfile" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl text-sm transition-all mt-4" :disabled="isUpdatingProfile">
+                            {{ isUpdatingProfile ? '云端同步中...' : '保存修改' }}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </transition>
+
+        <transition name="fade">
+            <div v-if="showVipModal" class="absolute inset-0 z-[80] bg-black/80 backdrop-blur-md flex items-center justify-center">
+                <div class="bg-[#18181b] border border-yellow-500/30 p-8 rounded-3xl w-[450px] slide-up shadow-2xl relative overflow-hidden">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-yellow-600/20 blur-3xl rounded-full pointer-events-none"></div>
+                    <button @click="showVipModal = false" class="absolute top-4 right-4 text-zinc-500 hover:text-white z-10">✕</button>
+                    <div class="flex flex-col items-center text-center relative z-10">
+                        <div class="w-16 h-16 bg-gradient-to-br from-yellow-400 to-yellow-600 rounded-2xl flex items-center justify-center text-white mb-4 shadow-lg shadow-yellow-500/30">
+                            <span class="text-2xl">👑</span>
+                        </div>
+                        <h3 class="text-2xl font-black text-white mb-2">解锁 PRO 高级架构师</h3>
+                        <p class="text-sm text-zinc-400 mb-6">{{ vipBlockReason || '体验结束或访问受限！升级成为 Pro 用户，无限制畅玩所有硬核项目！' }}</p>
+                        <div class="w-full bg-[#09090b] border border-zinc-800 rounded-xl p-4 mb-6 text-left space-y-3">
+                            <div class="flex items-center gap-2 text-sm text-zinc-300"><span class="text-yellow-500">✓</span> 解锁全部商业级全栈项目矩阵</div>
+                            <div class="flex items-center gap-2 text-sm text-zinc-300"><span class="text-yellow-500">✓</span> 多次重置与无限云端部署特权</div>
+                            <div class="flex items-center gap-2 text-sm text-zinc-300"><span class="text-yellow-500">✓</span> AI 深度架构审查指导</div>
+                        </div>
+                        <button @click="goToPayment" class="vip-border w-full bg-gradient-to-r from-yellow-600 to-yellow-500 text-white font-black py-3.5 rounded-xl text-sm transition-all hover:scale-[1.02] shadow-[0_0_20px_rgba(234,179,8,0.3)]">
+                            立即升级 PRO (限时 ￥99)
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </transition>
+
+        <transition name="fade">
+            <div v-if="showDeployModal" class="absolute inset-0 z-[90] bg-black/80 backdrop-blur-md flex items-center justify-center">
+                <div class="bg-[#18181b] border border-zinc-800 p-8 rounded-3xl w-[600px] slide-up shadow-2xl relative overflow-hidden">
+                    <div class="absolute -top-32 -right-32 w-64 h-64 bg-blue-600/10 blur-3xl rounded-full pointer-events-none"></div>
+
+                    <div class="flex justify-between items-start mb-6 relative z-10">
+                        <div>
+                            <h3 class="text-2xl font-black text-white flex items-center gap-2">📦 架构编译中心</h3>
+                            <p class="text-zinc-400 text-sm mt-1">代码已锁定，请选择你要输出的终端形态</p>
+                        </div>
+                        <button @click="showDeployModal = false" class="text-zinc-500 hover:text-white transition-colors">✕</button>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4 relative z-10">
+                        <div class="bg-blue-900/20 border border-blue-500/50 p-5 rounded-2xl flex flex-col items-center text-center relative overflow-hidden">
+                            <div class="w-12 h-12 bg-blue-500/20 rounded-xl flex items-center justify-center text-blue-400 mb-3 font-bold text-xl">APP</div>
+                            <h4 class="text-white font-bold mb-1">PWA 云端原生应用</h4>
+                            <p class="text-xs text-blue-300 mb-4 line-clamp-2">秒级部署。支持 iOS/Android 添加至主屏幕，全屏沉浸式体验。</p>
+
+                            <div v-if="isDeploying" class="w-full py-2 bg-[#09090b] rounded-lg border border-zinc-800 flex items-center justify-center gap-2 text-sm text-blue-400">
+                                <span class="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></span> 推送到云端...
+                            </div>
+                            <div v-else-if="deployUrl" class="w-full flex flex-col items-center bg-white p-2 rounded-xl">
+                                <img :src="'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' + encodeURIComponent(deployUrl)" class="w-32 h-32 rounded-lg" />
+                                <div class="text-[10px] text-zinc-500 mt-2 font-bold uppercase tracking-wider">扫码体验</div>
+                                <a :href="deployUrl" target="_blank" class="mt-2 text-xs text-blue-600 hover:underline font-bold">在新标签页打开</a>
+                            </div>
+                            <button v-else @click="startDeploy" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-sm transition-all shadow-lg shadow-blue-500/30">
+                                立即生成专属扫码
+                            </button>
+                        </div>
+
+                        <div class="space-y-4">
+                            <div class="bg-[#09090b] border border-zinc-800 p-4 rounded-2xl flex items-center gap-4 opacity-70 grayscale cursor-not-allowed">
+                                <div class="w-10 h-10 bg-zinc-800 rounded-lg flex items-center justify-center text-zinc-400">📱</div>
+                                <div class="flex-1 text-left">
+                                    <h4 class="text-zinc-300 font-bold text-sm">iOS / Android</h4>
+                                    <p class="text-[10px] text-zinc-500">Capacitor 混编</p>
+                                </div>
+                                <span class="text-[10px] bg-yellow-500/20 text-yellow-500 px-2 py-1 rounded border border-yellow-500/30">PRO</span>
+                            </div>
+
+                            <div class="bg-[#09090b] border border-zinc-800 p-4 rounded-2xl flex items-center gap-4 opacity-70 grayscale cursor-not-allowed">
+                                <div class="w-10 h-10 bg-zinc-800 rounded-lg flex items-center justify-center text-zinc-400">💻</div>
+                                <div class="flex-1 text-left">
+                                    <h4 class="text-zinc-300 font-bold text-sm">Win / Mac</h4>
+                                    <p class="text-[10px] text-zinc-500">Electron 封装</p>
+                                </div>
+                                <span class="text-[10px] bg-yellow-500/20 text-yellow-500 px-2 py-1 rounded border border-yellow-500/30">PRO</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </transition>
+
+        <div class="w-72 bg-[#09090b] border-r border-zinc-800 flex flex-col shrink-0 z-10 relative">
+            <div class="p-6 flex items-center justify-between">
+                <div class="font-bold text-white flex items-center gap-3 text-lg tracking-tight">
+                    <div class="w-8 h-8 bg-white rounded-lg flex items-center justify-center text-black text-sm">AL</div>AILab
+                </div>
+            </div>
+
+            <div class="px-6 py-2 text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">云端项目矩阵</div>
+            <div class="flex-1 overflow-y-auto px-3 space-y-1">
+                <div v-if="courses.length === 0" class="text-center text-zinc-500 text-xs py-4">加载课程中...</div>
+
+                <div v-for="course in courses" :key="course.id" @click="switchCourse(course.id)"
+                     :class="['p-3 rounded-xl cursor-pointer flex flex-col gap-1 transition-all group relative overflow-hidden', activeCourseId === course.id ? 'bg-[#18181b] border border-zinc-700' : 'hover:bg-[#18181b]/50 border border-transparent']">
+                    <div class="flex items-center justify-between z-10 relative">
+                        <div class="flex items-center gap-3 text-sm font-semibold" :class="activeCourseId === course.id ? 'text-white' : 'text-zinc-400 group-hover:text-zinc-200'">
+                            <span class="text-xl">{{ course.icon }}</span>
+                            <span class="truncate">{{ course.title }}</span>
+                        </div>
+                        <div v-if="course.isPro && !userInfo?.isVip" class="px-1.5 py-0.5 rounded border border-yellow-500/30 text-[10px] text-yellow-500 font-bold bg-yellow-500/10">PRO</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-6 border-t border-zinc-800 bg-[#09090b]">
+                <div class="flex items-center justify-between bg-[#18181b] border border-zinc-800 rounded-xl p-3">
+                    <div class="flex flex-col">
+                        <span class="text-[10px] text-zinc-500 uppercase font-bold">Laf Serverless</span>
+                        <span class="text-xs text-white font-medium">云端集群已连接</span>
+                    </div>
+                    <span class="relative flex h-3 w-3">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex-1 flex flex-col bg-[#09090b] relative border-r border-zinc-800 min-w-[400px]">
+            <div class="h-16 bg-[#09090b]/80 backdrop-blur-md border-b border-zinc-800 flex items-center px-6 justify-between shrink-0 absolute top-0 w-full z-20">
+                <div class="flex items-center gap-3">
+                    <span class="text-sm font-bold text-zinc-100">{{ activeCourseData?.title || '加载中...' }}</span>
+                    <span v-if="activeCourseData" class="px-2.5 py-1 rounded-md bg-zinc-800 text-zinc-300 text-xs font-mono font-bold border border-zinc-700">
+                        STEP {{ currentStep + 1 }} / {{ activeCourseData?.steps?.length || 1 }}
+                    </span>
+                    <button v-if="activeCourseData" @click="resetCourse" title="重置本课程" class="text-zinc-500 hover:text-red-400 transition-colors bg-[#18181b] p-1.5 rounded-md border border-zinc-800">
+                        <span class="font-bold text-xs">重置</span>
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-4">
+                    <button v-if="currentStep > 0" @click="prevStep" class="bg-[#18181b] hover:bg-zinc-800 text-zinc-300 px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border border-zinc-700 shadow-sm">
+                        上一关
+                    </button>
+                    <button v-if="currentCode && activeCourseData && currentStep < (activeCourseData.steps.length - 1)" @click="nextStep" class="bg-white hover:bg-zinc-200 text-black px-5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 shadow-lg group" :disabled="isSyncing">
+                        <span v-if="isSyncing" class="w-3 h-3 border-2 border-black border-t-transparent rounded-full animate-spin"></span>
+                        <span v-else>🚀</span> {{ isSyncing ? '同步中...' : '效果达标，下一关' }}
+                    </button>
+                    <button v-if="activeCourseData && currentStep === activeCourseData.steps.length - 1" @click="exportApp" class="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2 rounded-lg text-xs font-bold transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)]">
+                        📦 编译发布
+                    </button>
+
+                    <div class="w-px h-6 bg-zinc-800 mx-2"></div>
+
+                    <div v-if="userInfo" class="flex items-center gap-3">
+                        <button @click="handleVipClick"
+                                class="p-1.5 rounded-lg transition-all border flex items-center justify-center cursor-pointer shadow-sm"
+                                :class="userInfo.isVip ? 'bg-yellow-500/20 border-yellow-500/50 text-yellow-500 hover:bg-yellow-500/30' : 'bg-[#18181b] border-zinc-700 text-zinc-500 hover:text-white'">
+                            <span class="text-lg leading-none">👑</span>
+                        </button>
+
+                        <button @click="openProfileModal" class="flex items-center gap-2 hover:bg-zinc-800 p-1.5 rounded-lg transition-colors cursor-pointer group text-left">
+                            <img :src="userInfo.profile?.avatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + userInfo.username" class="w-8 h-8 rounded-full bg-zinc-800 border border-zinc-700 object-cover group-hover:border-blue-500">
+                            <div class="flex flex-col items-start leading-none">
+                                <span class="text-sm font-bold text-zinc-300 group-hover:text-white transition-colors max-w-[100px] truncate">{{ userInfo.username }}</span>
+                                <span v-if="userInfo.isVip" class="px-1 py-0.5 rounded bg-yellow-500/20 text-yellow-500 text-[9px] font-black border border-yellow-500/30 mt-1">PRO 用户</span>
+                                <span v-else class="px-1 py-0.5 rounded bg-zinc-500/20 text-zinc-400 text-[9px] font-black border border-zinc-500/30 mt-1">普通用户</span>
+                            </div>
+                        </button>
+                        <button @click="logout" title="退出" class="text-zinc-500 hover:text-red-400 font-bold text-xs p-1">退出</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="chat-box" class="flex-1 overflow-y-auto p-6 pt-24 pb-48 space-y-8 scroll-smooth">
+                <div v-if="currentStepData" class="flex gap-4 slide-up">
+                    <div class="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center shrink-0 shadow-inner text-blue-500 font-bold">Q</div>
+                    <div class="flex-1">
+                        <div class="bg-[#18181b] border border-zinc-800 rounded-2xl p-6 text-zinc-300 shadow-lg">
+                            <div v-if="activeCourseData?.finalGoal" class="course-goal-box">
+                                <div class="course-goal-label">课程最终目标</div>
+                                <div class="course-goal-text">{{ activeCourseData.finalGoal }}</div>
+                            </div>
+
+                            <div class="course-pill">
+                                <span>📘</span>
+                                <span>{{ currentStepData.title }}</span>
+                            </div>
+
+                            <div class="prose-custom" v-html="currentStepData.content"></div>
+
+                            <div v-if="currentStepData.readings && currentStepData.readings.length" class="course-meta-card">
+                                <div class="course-meta-title">官方阅读材料</div>
+                                <div class="course-meta-list">
+                                    <div v-for="(reading, idx) in currentStepData.readings" :key="'reading-' + idx" class="course-meta-item">
+                                        <div class="course-meta-item-title">{{ idx + 1 }}. {{ reading.title }}</div>
+                                        <div v-if="reading.note" class="course-meta-item-desc mb-2">{{ reading.note }}</div>
+                                        <a :href="reading.url" target="_blank" rel="noopener noreferrer" class="course-meta-link">打开官方资料 ↗</a>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div v-if="currentStepData.guidedBuild && currentStepData.guidedBuild.length" class="course-meta-card">
+                                <div class="course-meta-title">本章分步引导</div>
+                                <div class="check-list">
+                                    <div v-for="(item, idx) in currentStepData.guidedBuild" :key="'guide-' + idx" class="check-item">
+                                        <span class="text-blue-400 font-bold mr-2">Step {{ idx + 1 }}</span>{{ item }}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div v-if="currentStepData.checkpoint && currentStepData.checkpoint.length" class="course-meta-card">
+                                <div class="course-meta-title">本章检查点</div>
+                                <div class="check-list">
+                                    <div v-for="(item, idx) in currentStepData.checkpoint" :key="'checkpoint-' + idx" class="check-item">
+                                        <span class="text-green-400 font-bold mr-2">✓</span>{{ item }}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div v-if="currentStepData.deliverable" class="course-meta-card">
+                                <div class="course-meta-title">本章产出</div>
+                                <div class="deliverable-box">{{ currentStepData.deliverable }}</div>
+                            </div>
+
+                            <div v-if="!isQuizPassed && currentStepData.quiz" class="mt-8 border-t border-zinc-800 pt-6">
+                                <div class="flex items-center gap-2 mb-4">
+                                    <span class="flex h-2 w-2 relative">
+                                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-400 opacity-75"></span>
+                                        <span class="relative inline-flex rounded-full h-2 w-2 bg-yellow-500"></span>
+                                    </span>
+                                    <p class="text-sm font-bold text-yellow-500">测验解锁：{{ currentStepData.quiz.question }}</p>
+                                </div>
+                                <div class="grid gap-3 relative">
+                                    <button v-for="opt in currentStepData.quiz.options" :key="opt" @click="handleQuiz(opt)"
+                                            class="w-full text-left px-5 py-4 bg-[#09090b] hover:bg-zinc-800 border border-zinc-800 hover:border-yellow-500/50 rounded-xl text-sm transition-all text-zinc-300 hover:text-white group">
+                                        <span class="text-zinc-600 mr-2 group-hover:text-yellow-500">▶</span> {{ opt }}
+                                    </button>
+                                    <transition name="fade">
+                                        <div v-if="quizError" class="absolute -bottom-6 left-2 text-red-500 text-xs font-bold flex items-center gap-1">{{ quizError }}</div>
+                                    </transition>
+                                </div>
+                            </div>
+
+                            <div v-if="isQuizPassed && currentStepData.quiz?.explanation" class="quiz-explanation-box">
+                                <div class="text-green-400 font-bold mb-1">为什么这题是这个答案？</div>
+                                <div>{{ currentStepData.quiz.explanation }}</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <template v-if="isQuizPassed">
+                    <div v-for="(msg, idx) in chatLog" :key="idx" class="flex gap-4 slide-up" :class="msg.role === 'user' ? 'flex-row-reverse' : ''">
+                        <div class="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 shadow-inner"
+                             :class="msg.role === 'ai' ? 'bg-purple-600/20 border border-purple-500/30 text-purple-400' : 'bg-zinc-800 border border-zinc-700 text-zinc-400'">
+                             {{ msg.role === 'ai' ? 'AI' : 'ME' }}
+                        </div>
+                        <div class="px-6 py-4 rounded-2xl max-w-[85%] text-[14px] leading-relaxed shadow-lg border whitespace-pre-wrap"
+                             :class="msg.role === 'user' ? 'bg-zinc-200 text-black border-transparent rounded-tr-sm' : 'bg-[#18181b] border-zinc-800 text-zinc-300 rounded-tl-sm'"
+                             v-html="formatMessage(msg.content)">
+                        </div>
+                    </div>
+
+                    <div v-if="isLoading" class="flex gap-4 slide-up">
+                        <div class="w-10 h-10 rounded-xl bg-purple-600/20 border border-purple-500/30 flex items-center justify-center shrink-0">
+                            <div class="w-4 h-4 border-2 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
+                        </div>
+                        <div class="px-6 py-4 rounded-2xl bg-[#18181b] border border-zinc-800 text-purple-400 text-sm font-mono flex items-center gap-2">
+                            正在编译架构逻辑... <span class="animate-pulse">_</span>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <div class="absolute bottom-0 w-full p-6 bg-gradient-to-t from-[#09090b] via-[#09090b] to-transparent z-20">
+                <div v-if="isQuizPassed && enhancedPromptTemplates.length" class="max-w-3xl mx-auto mb-3 flex flex-wrap gap-2 items-center">
+                    <span class="text-xs text-yellow-500/80 font-bold shrink-0">💡 推荐指令:</span>
+                    <button v-for="tmpl in enhancedPromptTemplates" :key="tmpl"
+                            @click="userInput = tmpl; autoResize()"
+                            class="text-[11px] bg-blue-900/30 text-blue-300 border border-blue-800/50 px-3 py-1.5 rounded-lg hover:bg-blue-800/50 hover:text-white transition-colors max-w-full text-left line-clamp-1">
+                        {{ tmpl }}
+                    </button>
+                </div>
+
+                <div v-if="isQuizPassed" class="relative max-w-3xl mx-auto bg-[#18181b] border border-zinc-700 rounded-2xl flex items-end p-2 focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/10 transition-all shadow-2xl">
+                    <textarea ref="chatInput" v-model="userInput"
+                        @keydown.enter.exact.prevent="sendMessage"
+                        @keydown.enter.shift.exact="userInput += '\n'; autoResize()"
+                        @input="autoResize"
+                        class="flex-1 bg-transparent resize-none outline-none text-white placeholder-zinc-500 h-12 max-h-32 py-3 px-4 text-sm"
+                        placeholder="输入或点击上方提示召唤指令... (Enter 发送，Shift+Enter 换行)"></textarea>
+                    <button @click="sendMessage" :disabled="!userInput.trim() || isLoading"
+                            class="p-3 bg-white text-black hover:bg-zinc-200 rounded-xl transition-all disabled:opacity-30 disabled:hover:bg-white m-1 shadow-sm font-bold text-xs">
+                        SEND
+                    </button>
+                </div>
+                <div v-else class="max-w-3xl mx-auto text-center bg-[#18181b]/80 backdrop-blur border border-yellow-500/30 rounded-2xl py-4 text-sm text-yellow-500 font-medium flex items-center justify-center gap-2 shadow-lg">
+                    请完成上方理论测验以解除锁定
+                </div>
+            </div>
+        </div>
+
+        <div class="w-[45%] bg-[#1e1e1e] flex flex-col relative z-30 shadow-[-20px_0_50px_rgba(0,0,0,0.5)] border-l border-zinc-800">
+            <div class="h-10 bg-[#2d2d2d] flex items-center justify-between px-4 shrink-0 border-b border-[#1e1e1e]">
+                <div class="flex gap-2">
+                    <div class="w-3 h-3 rounded-full bg-[#ff5f56] border border-[#e0443e]"></div>
+                    <div class="w-3 h-3 rounded-full bg-[#ffbd2e] border border-[#dea123]"></div>
+                    <div class="w-3 h-3 rounded-full bg-[#27c93f] border border-[#1aab29]"></div>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="text-[10px] text-zinc-400 font-mono font-medium tracking-widest uppercase flex items-center gap-2">
+                        <span class="w-2 h-2 bg-green-500 rounded-full inline-block"></span> Live Server
+                    </div>
+                    <div class="flex bg-zinc-800 rounded p-0.5 border border-zinc-700 shadow-inner">
+                        <button @click="showSourceCode = false"
+                                :class="!showSourceCode ? 'bg-zinc-600 text-white shadow' : 'text-zinc-500 hover:text-zinc-300'"
+                                class="px-3 py-1 rounded-sm text-[10px] font-bold transition-all uppercase">Preview</button>
+                        <button @click="showSourceCode = true"
+                                :class="showSourceCode ? 'bg-zinc-600 text-white shadow' : 'text-zinc-500 hover:text-zinc-300'"
+                                class="px-3 py-1 rounded-sm text-[10px] font-bold transition-all uppercase">Code</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex-1 relative bg-[#09090b] overflow-hidden">
+                <template v-if="currentCode">
+                    <iframe v-show="!showSourceCode" :srcdoc="currentCode" class="w-full h-full border-none bg-white"></iframe>
+
+                    <div v-show="showSourceCode" class="w-full h-full flex flex-col bg-[#1e1e1e]">
+                        <div class="bg-blue-900/20 text-blue-400 text-[10px] px-4 py-2 border-b border-blue-900/30 flex justify-between items-center font-mono shrink-0">
+                            <span>实时编辑模式（修改后自动保存，切回 Preview 查看效果）</span>
+                        </div>
+                        <textarea v-model="currentCode" spellcheck="false" class="flex-1 w-full bg-transparent text-zinc-300 font-mono text-sm p-6 outline-none resize-none whitespace-pre overflow-auto leading-relaxed source-code-view" placeholder="等待代码生成..."></textarea>
+                    </div>
+                </template>
+                <div v-else class="absolute inset-0 flex flex-col items-center justify-center bg-[#1e1e1e]">
+                    <div class="w-20 h-20 border-2 border-dashed border-zinc-700 rounded-2xl mb-4 flex items-center justify-center text-zinc-600 font-bold">AILAB</div>
+                    <p class="text-sm font-mono text-zinc-500 tracking-widest uppercase">Waiting for DOM injection...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, nextTick, onMounted, watch } = Vue;
+
+        createApp({
+            setup() {
+                const API_BASE = 'https://qvwkaz3tef.sealosbja.site';
+                const LAF_AUTH_URL = `${API_BASE}/auth-handler`;
+                const LAF_GET_COURSES_URL = `${API_BASE}/get-courses`;
+                const LAF_SAVE_PROGRESS_URL = `${API_BASE}/sync-progress`;
+                const LAF_CHAT_URL = `${API_BASE}/chat-handler`;
+                const LAF_DEPLOY_URL = `${API_BASE}/deploy-app`;
+
+                const isSystemLoading = ref(true);
+                const isSyncing = ref(false);
+                const isLoginMode = ref(true);
+
+                const showDeployModal = ref(false);
+                const isDeploying = ref(false);
+                const deployUrl = ref('');
+                const showSourceCode = ref(false);
+                const retryFailCount = ref(0);
+
+                const toast = ref({ show: false, title: '', message: '', icon: '✨', theme: 'blue' });
+                let toastTimer = null;
+
+                const feedbackModal = ref({
+                    show: false,
+                    title: '',
+                    body: '',
+                    bullets: [],
+                    badge: '',
+                    badgeIcon: '🧭',
+                    theme: 'blue',
+                    confirmText: '知道了',
+                    secondaryText: '',
+                    cancelText: '',
+                    onConfirm: null,
+                    onSecondary: null,
+                    onCancel: null
+                });
+
+                const getSafeLocal = (key) => {
+                    try {
+                        return JSON.parse(localStorage.getItem(key));
+                    } catch (e) {
+                        return null;
+                    }
+                };
+
+                const userToken = ref(localStorage.getItem('ailab_token') || '');
+                const userInfo = ref(getSafeLocal('ailab_userInfo'));
+                const loginForm = ref({ account: '', code: '', username: '', password: '' });
+                const codeTimer = ref(0);
+                const isLoggingIn = ref(false);
+                const mockGeneratedCode = ref('');
+
+                const showProfileModal = ref(false);
+                const showVipModal = ref(false);
+                const vipBlockReason = ref('');
+                const editProfile = ref({ username: '', avatar: '', age: '', phone: '', email: '' });
+                const isUpdatingProfile = ref(false);
+
+                const courses = ref([]);
+                const dbCourses = ref({});
+                const activeCourseId = ref(null);
+                const currentStep = ref(0);
+                const isQuizPassed = ref(false);
+                const chatLog = ref([]);
+                const userInput = ref('');
+                const currentCode = ref('');
+                const isLoading = ref(false);
+                const quizError = ref('');
+
+                const chatInput = ref(null);
+                const avatarInput = ref(null);
+
+                const activeCourseData = computed(() => dbCourses.value[activeCourseId.value] || null);
+                const currentStepData = computed(() => activeCourseData.value?.steps?.[currentStep.value] || null);
+                const enhancedPromptTemplates = computed(() => currentStepData.value?.promptTemplate || []);
+                const engineHints = computed(() => activeCourseData.value?.engineHints || {});
+
+                const ensureUserProfileShape = (user) => {
+                    if (!user) return null;
+                    if (!user.profile || typeof user.profile !== 'object') user.profile = {};
+                    if (typeof user.profile.exportCount !== 'number') user.profile.exportCount = 0;
+                    return user;
+                };
+
+                const closeToast = () => {
+                    if (toastTimer) clearTimeout(toastTimer);
+                    toast.value.show = false;
+                };
+
+                const showToast = (title, message, theme = 'blue', icon = '✨', duration = 2800) => {
+                    closeToast();
+                    toast.value = { show: true, title, message, theme, icon };
+                    if (duration > 0) {
+                        toastTimer = setTimeout(() => {
+                            toast.value.show = false;
+                        }, duration);
+                    }
+                };
+
+                const openFeedbackModal = ({
+                    title,
+                    body,
+                    bullets = [],
+                    badge = '系统提示',
+                    badgeIcon = '🧭',
+                    theme = 'blue',
+                    confirmText = '知道了',
+                    secondaryText = '',
+                    cancelText = '',
+                    onConfirm = null,
+                    onSecondary = null,
+                    onCancel = null
+                }) => {
+                    feedbackModal.value = {
+                        show: true,
+                        title,
+                        body,
+                        bullets,
+                        badge,
+                        badgeIcon,
+                        theme,
+                        confirmText,
+                        secondaryText,
+                        cancelText,
+                        onConfirm,
+                        onSecondary,
+                        onCancel
+                    };
+                };
+
+                const closeFeedbackModal = () => {
+                    feedbackModal.value.show = false;
+                };
+
+                const handleFeedbackConfirm = () => {
+                    const cb = feedbackModal.value.onConfirm;
+                    feedbackModal.value.show = false;
+                    if (typeof cb === 'function') cb();
+                };
+
+                const handleFeedbackSecondary = () => {
+                    const cb = feedbackModal.value.onSecondary;
+                    feedbackModal.value.show = false;
+                    if (typeof cb === 'function') cb();
+                };
+
+                const handleFeedbackCancel = () => {
+                    const cb = feedbackModal.value.onCancel;
+                    feedbackModal.value.show = false;
+                    if (typeof cb === 'function') cb();
+                };
+
+                const stripComments = (code = '', enabled = true) => {
+                    if (!enabled) return code;
+                    return code
+                        .replace(/<!--[\s\S]*?-->/g, '')
+                        .replace(/\/\*[\s\S]*?\*\//g, '')
+                        .replace(/(^|[^:])\/\/.*$/gm, '$1');
+                };
+
+                const extractScriptContent = (code = '') => {
+                    const matches = [...code.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+                    return matches.map(m => m[1]).join('\n');
+                };
+
+                const extractVisibleText = (code = '') => {
+                    return code
+                        .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+                        .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+                        .replace(/<[^>]+>/g, ' ')
+                        .replace(/\s+/g, ' ')
+                        .trim();
+                };
+
+                const normalizeLoose = (text = '') => String(text).toLowerCase().replace(/\s+/g, ' ').trim();
+                const normalizeTight = (text = '') => normalizeLoose(text).replace(/\s+/g, '');
+
+                const buildValidationTargets = (code, commentStrip = true) => {
+                    const global = stripComments(code || '', commentStrip);
+                    return {
+                        global,
+                        scriptOnly: extractScriptContent(global),
+                        visibleDom: extractVisibleText(global)
+                    };
+                };
+
+                const safeRegexTest = (pattern, flags, source) => {
+                    try {
+                        return new RegExp(pattern, flags || 'i').test(source || '');
+                    } catch (e) {
+                        return false;
+                    }
+                };
+
+                const ruleHit = (targets, rule) => {
+                    const scope = rule.scope || 'global';
+                    const target = targets[scope] ?? targets.global ?? '';
+
+                    if (Array.isArray(rule.anyOf) && rule.anyOf.length) {
+                        return rule.anyOf.some(item => ruleHit(targets, { ...rule, ...item, anyOf: undefined }));
+                    }
+
+                    if (rule.regex) {
+                        return safeRegexTest(rule.regex, rule.flags || 'i', target);
+                    }
+
+                    const value = String(rule.value || '');
+                    if (!value) return false;
+
+                    const source = rule.ignoreSpace === false ? normalizeLoose(target) : normalizeTight(target);
+                    const needle = rule.ignoreSpace === false ? normalizeLoose(value) : normalizeTight(value);
+
+                    return source.includes(needle);
+                };
+
+                const validateCurrentStepCode = (code) => {
+                    const stepData = currentStepData.value;
+                    const validation = stepData?.validation;
+
+                    if (!validation) {
+                        return {
+                            pass: !!code,
+                            missing: [],
+                            forbiddenHit: [],
+                            passMessage: '',
+                            failTitle: '当前代码还不能进入下一关。',
+                            rescueAfter: 2
+                        };
+                    }
+
+                    const commentStrip = validation.commentStrip !== false && engineHints.value.stripCommentsBeforeValidate !== false;
+                    const targets = buildValidationTargets(code || '', commentStrip);
+                    const missing = [];
+                    const forbiddenHit = [];
+
+                    (validation.mustIncludeRules || []).forEach(rule => {
+                        if (!ruleHit(targets, rule)) {
+                            missing.push(rule.message || rule.value || '缺少关键结构');
+                        }
+                    });
+
+                    (validation.forbiddenRules || []).forEach(rule => {
+                        if (ruleHit(targets, rule)) {
+                            forbiddenHit.push(rule.message || rule.value || '出现了当前不该出现的内容');
+                        }
+                    });
+
+                    return {
+                        pass: missing.length === 0 && forbiddenHit.length === 0,
+                        missing,
+                        forbiddenHit,
+                        passMessage: validation.passMessage || '',
+                        failTitle: validation.failTitle || '当前代码还不能进入下一关。',
+                        rescueAfter: validation.rescueAfter || engineHints.value.rescueAfter || 2
+                    };
+                };
+
+                const buildFailureFeedback = (result) => {
+                    const bullets = [];
+                    result.missing.forEach(item => bullets.push(`还缺少：${item}`));
+                    result.forbiddenHit.forEach(item => bullets.push(`这一步还不该出现：${item}`));
+                    return {
+                        title: result.failTitle || '还差一点点',
+                        body: '你的作品已经接近这一关的目标了。先把下面这些点补齐，系统就能更放心地放你进入下一关。',
+                        bullets
+                    };
+                };
+
+                const getRepairPromptText = () => {
+                    const stepData = currentStepData.value;
+                    const repair = stepData?.repairPrompt;
+                    if (Array.isArray(repair) && repair.length) return repair.join('\n\n');
+                    const fallback = stepData?.fallbackPrompt;
+                    if (Array.isArray(fallback) && fallback.length) return fallback.join('\n\n');
+                    return '';
+                };
+
+                const getFallbackPromptText = () => {
+                    const stepData = currentStepData.value;
+                    const fallback = stepData?.fallbackPrompt;
+                    if (Array.isArray(fallback) && fallback.length) return fallback.join('\n\n');
+                    return '';
+                };
+
+                const fillPromptIntoInput = (text, toastTitle = '修复提示词已放入输入框') => {
+                    if (!text) return;
+                    userInput.value = text;
+                    nextTick(() => autoResize());
+                    showToast(toastTitle, '你可以直接发送，也可以先看一眼再修改。', 'blue', '🛠️');
+                };
+
+                const isFullHtmlDocument = (code = '') => {
+                    return /<!doctype\s+html|<html[\s>]|<body[\s>]/i.test(code);
+                };
+
+                const removeInlineScripts = (html = '') => {
+                    return html.replace(/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/gi, '');
+                };
+
+                const buildMinimalHtmlWithScript = (scriptCode = '') => `<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AILab Rescue Scaffold</title>
+  <script src="https://cdn.tailwindcss.com"><\/script>
+</head>
+<body class="min-h-screen bg-zinc-950 text-white flex items-center justify-center">
+  <div class="text-sm text-zinc-400">参考实现已注入，但当前缺少可复用页面骨架。</div>
+  <script>
+${scriptCode}
+  <\/script>
+</body>
+</html>`;
+
+                const mergeRescueScaffoldIntoCurrentCode = (scaffold = '', existingCode = '') => {
+                    const trimmed = (scaffold || '').trim();
+                    if (!trimmed) return existingCode || '';
+                    if (isFullHtmlDocument(trimmed)) return trimmed;
+
+                    const base = (existingCode || '').trim();
+                    if (!base || !isFullHtmlDocument(base)) {
+                        return buildMinimalHtmlWithScript(trimmed);
+                    }
+
+                    const cleanedBase = removeInlineScripts(base);
+
+                    if (/<\/body>/i.test(cleanedBase)) {
+                        return cleanedBase.replace(/<\/body>/i, `<script>
+${trimmed}
+<\/script>
+</body>`);
+                    }
+
+                    if (/<\/html>/i.test(cleanedBase)) {
+                        return cleanedBase.replace(/<\/html>/i, `<script>
+${trimmed}
+<\/script>
+</html>`);
+                    }
+
+                    return `${cleanedBase}
+<script>
+${trimmed}
+<\/script>`;
+                };
+
+                const injectRescueScaffold = () => {
+                    const scaffold = currentStepData.value?.rescueScaffold;
+                    if (!scaffold) return;
+                    currentCode.value = mergeRescueScaffoldIntoCurrentCode(scaffold, currentCode.value || '');
+                    showSourceCode.value = false;
+                    showToast('参考实现已注入', '已自动把当前关卡的参考逻辑合并进右侧页面，不会再直接显示裸 JavaScript 文本。', 'green', '✅', 3600);
+                };
+
+                const openValidationFailureModal = (result, mode = 'step') => {
+                    const feedback = buildFailureFeedback(result);
+                    const repairPromptText = getRepairPromptText();
+                    const fallbackPromptText = getFallbackPromptText();
+                    const hasRescue = !!currentStepData.value?.rescueScaffold;
+                    const allowRescue = hasRescue && (mode === 'export' || retryFailCount.value >= (result.rescueAfter || 2));
+
+                    openFeedbackModal({
+                        title: feedback.title,
+                        body: mode === 'export'
+                            ? '你的作品已经接近成品了，但系统检查到还有几个关键能力没有补齐。你可以直接注入当前关卡的参考实现，或者先把修复提示词填进输入框继续改。'
+                            : feedback.body,
+                        bullets: feedback.bullets,
+                        badge: mode === 'export' ? '发布前检查' : (allowRescue ? '智能辅导' : '关卡校验'),
+                        badgeIcon: mode === 'export' ? '📦' : (allowRescue ? '🛟' : '🧩'),
+                        theme: mode === 'export' ? 'yellow' : (allowRescue ? 'yellow' : 'blue'),
+                        confirmText: repairPromptText ? '填入修复提示词' : '我去修改',
+                        secondaryText: allowRescue ? '注入参考实现' : '',
+                        cancelText: fallbackPromptText ? '换个更强提示词' : '',
+                        onConfirm: repairPromptText ? () => fillPromptIntoInput(repairPromptText, '修复提示词已填入') : null,
+                        onSecondary: allowRescue ? injectRescueScaffold : null,
+                        onCancel: fallbackPromptText ? () => fillPromptIntoInput(fallbackPromptText, '备用提示词已填入') : null
+                    });
+                };
+
+                const loadLocalState = (id) => {
+                    const state = getSafeLocal(`ailab_state_${id}`);
+                    if (state) {
+                        currentStep.value = state.step || 0;
+                        currentCode.value = state.code || '';
+                        chatLog.value = state.chat || [];
+                        isQuizPassed.value = !!state.quizPassed;
+                        return true;
+                    }
+                    return false;
+                };
+
+                watch([currentStep, currentCode, chatLog, isQuizPassed], () => {
+                    if (activeCourseId.value) {
+                        localStorage.setItem(`ailab_state_${activeCourseId.value}`, JSON.stringify({
+                            step: currentStep.value,
+                            code: currentCode.value,
+                            chat: chatLog.value,
+                            quizPassed: isQuizPassed.value
+                        }));
+                    }
+                }, { deep: true });
+
+                const autoResize = () => {
+                    const el = chatInput.value;
+                    if (!el) return;
+                    el.style.height = 'auto';
+                    el.style.height = Math.min(el.scrollHeight, 128) + 'px';
+                };
+
+                const triggerUpload = () => {
+                    if (avatarInput.value) avatarInput.value.click();
+                };
+
+                const handleAvatarChange = (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 2 * 1024 * 1024) {
+                        showToast('图片太大了', '头像图片请控制在 2MB 以内。', 'yellow', '🖼️');
+                        return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                        editProfile.value.avatar = event.target.result;
+                    };
+                    reader.readAsDataURL(file);
+                };
+
+                const authFetch = async (url, options = {}) => {
+                    const headers = {
+                        'Content-Type': 'application/json',
+                        ...(userToken.value ? { Authorization: userToken.value } : {})
+                    };
+
+                    try {
+                        const res = await fetch(url, { ...options, headers });
+                        const json = await res.json();
+                        if (!json.success && json.message?.includes('未登录')) logout();
+                        return json;
+                    } catch (error) {
+                        return { success: false, message: '网络连接异常' };
+                    }
+                };
+
+                onMounted(async () => {
+                    try {
+                        const listRes = await fetch(`${LAF_GET_COURSES_URL}?action=getList`);
+                        const listJson = await listRes.json();
+                        if (listJson.success) courses.value = listJson.data || [];
+
+                        if (userToken.value && !userInfo.value) {
+                            logout();
+                        } else if (userToken.value && courses.value.length > 0) {
+                            await switchCourse(courses.value[0].id);
+                        }
+                    } catch (e) {
+                        showToast('课程拉取失败', '请检查课程接口是否正常。', 'red', '⚠️');
+                    } finally {
+                        setTimeout(() => {
+                            isSystemLoading.value = false;
+                        }, 800);
+                    }
+                });
+
+                const sendCode = async () => {
+                    if (!loginForm.value.account) {
+                        showToast('先填写手机号', '这样系统才能把验证码发送给你。', 'yellow', '📱');
+                        return;
+                    }
+
+                    codeTimer.value = 60;
+                    const timer = setInterval(() => {
+                        codeTimer.value--;
+                        if (codeTimer.value <= 0) clearInterval(timer);
+                    }, 1000);
+
+                    mockGeneratedCode.value = Math.floor(1000 + Math.random() * 9000).toString();
+
+                    await authFetch(LAF_AUTH_URL, {
+                        method: 'POST',
+                        body: JSON.stringify({ action: 'sendCode', account: loginForm.value.account })
+                    });
+
+                    openFeedbackModal({
+                        title: '验证码已生成',
+                        body: `当前仍是模拟发送环境，你的验证码是：${mockGeneratedCode.value}\n\n正式上线时，这里可以替换成短信服务。`,
+                        badge: '注册辅助',
+                        badgeIcon: '📨',
+                        theme: 'blue',
+                        confirmText: '我知道了'
+                    });
+                };
+
+                const executeLoginState = async (token, user) => {
+                    userToken.value = token;
+                    userInfo.value = ensureUserProfileShape(user);
+                    localStorage.setItem('ailab_token', token);
+                    localStorage.setItem('ailab_userInfo', JSON.stringify(userInfo.value));
+                    if (courses.value.length > 0) await switchCourse(courses.value[0].id);
+                };
+
+                const handleAuth = async () => {
+                    const { account, password, code, username } = loginForm.value;
+
+                    if (!account || !password) {
+                        showToast('信息还没填完整', '请先把手机号和密码填写完整。', 'yellow', '📝');
+                        return;
+                    }
+
+                    isLoggingIn.value = true;
+
+                    try {
+                        if (!isLoginMode.value) {
+                            if (code !== mockGeneratedCode.value) {
+                                showToast('验证码不对哦', '请再核对一下刚刚收到的验证码。', 'red', '⚠️');
+                                return;
+                            }
+
+                            const res = await authFetch(LAF_AUTH_URL, {
+                                method: 'POST',
+                                body: JSON.stringify({ action: 'register', account, password, username })
+                            });
+
+                            if (res && res.success) {
+                                showToast('注册成功', '欢迎加入 AILab，开始你的项目之旅。', 'green', '🎉');
+                                await executeLoginState(res.token, res.user);
+                            } else {
+                                showToast('注册失败', res?.message || '请稍后再试。', 'red', '⚠️', 3200);
+                            }
+                        } else {
+                            const res = await authFetch(LAF_AUTH_URL, {
+                                method: 'POST',
+                                body: JSON.stringify({ action: 'login', account, password })
+                            });
+
+                            if (res && res.success) {
+                                showToast('登录成功', '已为你恢复最近的学习状态。', 'green', '✅');
+                                await executeLoginState(res.token, res.user);
+                            } else {
+                                showToast('登录失败', res?.message || '账号或密码有误。', 'red', '⚠️', 3200);
+                            }
+                        }
+                    } finally {
+                        isLoggingIn.value = false;
+                    }
+                };
+
+                const logout = () => {
+                    userToken.value = '';
+                    userInfo.value = null;
+                    localStorage.removeItem('ailab_token');
+                    localStorage.removeItem('ailab_userInfo');
+                    activeCourseId.value = null;
+                    currentCode.value = '';
+                    chatLog.value = [];
+                    isQuizPassed.value = false;
+                    showToast('已退出登录', '期待你下次继续回来开发。', 'blue', '👋');
+                };
+
+                const openProfileModal = () => {
+                    const profile = userInfo.value?.profile || {};
+                    editProfile.value = {
+                        username: userInfo.value?.username || '',
+                        avatar: profile.avatar || '',
+                        age: profile.age || '',
+                        phone: profile.phone || '',
+                        email: profile.email || ''
+                    };
+                    showProfileModal.value = true;
+                };
+
+                const handleVipClick = () => {
+                    if (userInfo.value?.isVip) {
+                        showToast('PRO 已激活', '你已经拥有高级架构师权限。', 'green', '👑');
+                    } else {
+                        vipBlockReason.value = '开通 PRO 架构师，解锁全站商业级项目与无限云端部署！';
+                        showVipModal.value = true;
+                    }
+                };
+
+                const saveProfile = async () => {
+                    if (!userInfo.value) return;
+
+                    isUpdatingProfile.value = true;
+
+                    try {
+                        const newProfile = {
+                            ...(userInfo.value.profile || {}),
+                            avatar: editProfile.value.avatar,
+                            age: editProfile.value.age,
+                            phone: editProfile.value.phone,
+                            email: editProfile.value.email
+                        };
+
+                        const res = await authFetch(LAF_AUTH_URL, {
+                            method: 'POST',
+                            body: JSON.stringify({
+                                action: 'updateProfile',
+                                username: editProfile.value.username,
+                                profile: newProfile
+                            })
+                        });
+
+                        if (res && res.success) {
+                            userInfo.value.username = editProfile.value.username;
+                            userInfo.value.profile = {
+                                ...newProfile,
+                                exportCount: typeof newProfile.exportCount === 'number' ? newProfile.exportCount : (userInfo.value.profile?.exportCount || 0)
+                            };
+                            localStorage.setItem('ailab_userInfo', JSON.stringify(userInfo.value));
+                            showProfileModal.value = false;
+                            showToast('资料已更新', '你的开发者资料已经同步到云端。', 'green', '💾');
+                        } else {
+                            showToast('更新失败', res?.message || '请稍后再试。', 'red', '⚠️');
+                        }
+                    } finally {
+                        isUpdatingProfile.value = false;
+                    }
+                };
+
+                const initCourse = () => {
+                    chatLog.value = [];
+                    currentCode.value = '';
+                    isQuizPassed.value = !!(currentStepData.value && !currentStepData.value.quiz);
+                };
+
+                const switchCourse = async (id) => {
+                    if (!userToken.value) return;
+
+                    const res = await authFetch(`${LAF_GET_COURSES_URL}?id=${id}`);
+                    if (res && res.isLocked) {
+                        vipBlockReason.value = res.message;
+                        showVipModal.value = true;
+                        return;
+                    }
+
+                    if (res && res.success) {
+                        dbCourses.value[id] = res.data;
+                        activeCourseId.value = id;
+                        retryFailCount.value = 0;
+                        showSourceCode.value = false;
+
+                        if (!loadLocalState(id)) {
+                            currentStep.value = 0;
+                            initCourse();
+                        } else if (!currentStepData.value?.quiz) {
+                            isQuizPassed.value = true;
+                        }
+
+                        setTimeout(scrollToBottom, 100);
+                    } else {
+                        showToast('课程加载失败', res?.message || '请稍后再试。', 'red', '⚠️');
+                    }
+                };
+
+                const goToPayment = () => {
+                    if (!userInfo.value) return;
+                    userInfo.value.isVip = true;
+                    localStorage.setItem('ailab_userInfo', JSON.stringify(userInfo.value));
+                    showVipModal.value = false;
+                    showToast('PRO 已开通', '现在你可以解锁更多课程与部署能力。', 'green', '👑', 3200);
+                };
+
+                const handleQuiz = (opt) => {
+                    if (opt === currentStepData.value.quiz.answer) {
+                        isQuizPassed.value = true;
+                        quizError.value = '';
+                        chatLog.value.push({
+                            role: 'ai',
+                            content: `🎉 **理论过关！** 这一关已经解锁。你可以点击下方的【推荐指令】，也可以自己输入需求，让 AI 帮你生成代码。`
+                        });
+                        showToast('本关已解锁', '现在可以开始生成和修改代码了。', 'green', '🎯');
+                        scrollToBottom();
+                    } else {
+                        quizError.value = '选项不正确，请重新回顾重点哦！';
+                        showToast('这题还差一点', '你可以先回看上面的阅读材料和检查点。', 'yellow', '📚');
+                        setTimeout(() => {
+                            quizError.value = '';
+                        }, 3000);
+                    }
+                };
+
+                const prevStep = () => {
+                    if (currentStep.value > 0) {
+                        currentStep.value--;
+                        isQuizPassed.value = true;
+                        showSourceCode.value = false;
+                        retryFailCount.value = 0;
+                        showToast('已回到上一关', '你可以继续微调刚才的实现。', 'blue', '↩️');
+                        scrollToBottom();
+                    }
+                };
+
+                const resetCourse = () => {
+                    const exportCount = userInfo.value?.profile?.exportCount || 0;
+                    if (userInfo.value && !userInfo.value.isVip && exportCount >= 1) {
+                        vipBlockReason.value = '【体验结束】您已完成体验项目，多次重置或尝试新项目需开通 VIP。';
+                        showVipModal.value = true;
+                        return;
+                    }
+
+                    openFeedbackModal({
+                        title: '重新开始当前课程？',
+                        body: '这会清空当前课程的本地进度、聊天记录和预览代码，但不会删除你的账号数据。',
+                        badge: '课程重置',
+                        badgeIcon: '♻️',
+                        theme: 'yellow',
+                        confirmText: '确认重置',
+                        cancelText: '先不重置',
+                        onConfirm: () => {
+                            localStorage.removeItem(`ailab_state_${activeCourseId.value}`);
+                            currentStep.value = 0;
+                            retryFailCount.value = 0;
+                            showSourceCode.value = false;
+                            initCourse();
+                            showToast('课程已重置', '你现在可以从第一关重新开始。', 'green', '✅');
+                        }
+                    });
+                };
+
+                const nextStep = async () => {
+                    if (!userToken.value || isSyncing.value) return;
+
+                    const result = validateCurrentStepCode(currentCode.value || '');
+                    if (!result.pass) {
+                        retryFailCount.value++;
+                        openValidationFailureModal(result, 'step');
+                        return;
+                    }
+
+                    retryFailCount.value = 0;
+                    isSyncing.value = true;
+
+                    try {
+                        await authFetch(LAF_SAVE_PROGRESS_URL, {
+                            method: 'POST',
+                            body: JSON.stringify({
+                                courseId: activeCourseId.value,
+                                step: currentStep.value,
+                                code: currentCode.value
+                            })
+                        });
+                    } finally {
+                        isSyncing.value = false;
+                        const passToast = result.passMessage || '继续保持，现在进入下一关。';
+                        currentStep.value++;
+                        isQuizPassed.value = !!(currentStepData.value && !currentStepData.value.quiz);
+                        chatLog.value = [];
+                        showSourceCode.value = false;
+                        showToast('本关通过', passToast, 'green', '🚀');
+                        scrollToBottom();
+                    }
+                };
+
+                const exportApp = () => {
+                    const result = validateCurrentStepCode(currentCode.value || '');
+
+                    if (!result.pass) {
+                        retryFailCount.value++;
+                        openValidationFailureModal(result, 'export');
+                        return;
+                    }
+
+                    const exportCount = userInfo.value?.profile?.exportCount || 0;
+                    if (!userInfo.value?.isVip && exportCount >= 1) {
+                        vipBlockReason.value = '【体验结束】免费用户仅支持部署一次项目，请开通 VIP 无限畅玩！';
+                        showVipModal.value = true;
+                        return;
+                    }
+
+                    showDeployModal.value = true;
+                    deployUrl.value = '';
+                };
+
+                const startDeploy = async () => {
+                    if (!currentCode.value) {
+                        showToast('还没有可部署代码', '先在右侧生成一个可预览的作品吧。', 'yellow', '📄');
+                        return;
+                    }
+
+                    isDeploying.value = true;
+
+                    try {
+                        if (userInfo.value && !userInfo.value.isVip) {
+                            ensureUserProfileShape(userInfo.value);
+                            userInfo.value.profile.exportCount = (userInfo.value.profile.exportCount || 0) + 1;
+                            localStorage.setItem('ailab_userInfo', JSON.stringify(userInfo.value));
+
+                            authFetch(LAF_AUTH_URL, {
+                                method: 'POST',
+                                body: JSON.stringify({
+                                    action: 'updateProfile',
+                                    username: userInfo.value.username,
+                                    profile: userInfo.value.profile
+                                })
+                            });
+                        }
+
+                        const response = await fetch(LAF_DEPLOY_URL, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ htmlCode: currentCode.value })
+                        });
+
+                        const data = await response.json();
+
+                        if (data.success && data.url) {
+                            deployUrl.value = data.url;
+                            showToast('部署成功', '你的项目已经生成专属访问链接。', 'green', '🌐');
+                        } else {
+                            showToast('部署失败', data.message || '请稍后再试。', 'red', '⚠️', 3200);
+                        }
+                    } catch (e) {
+                        showToast('部署失败', '部署接口调用异常，请检查服务端日志。', 'red', '⚠️', 3200);
+                    } finally {
+                        isDeploying.value = false;
+                    }
+                };
+
+                const buildStageSummary = () => {
+                    const stepData = currentStepData.value;
+                    if (!stepData) return '';
+
+                    const required = (stepData.validation?.mustIncludeRules || [])
+                        .map(r => r.message || r.value)
+                        .join('；');
+
+                    const forbidden = (stepData.validation?.forbiddenRules || [])
+                        .map(r => r.message || r.value)
+                        .join('；');
+
+                    let summary = `课程最终目标：${activeCourseData.value?.finalGoal || '无'}\n`;
+                    summary += `当前关卡：${stepData.title}\n`;
+                    summary += `核心约束：${stepData.ai_constraint || '无'}\n`;
+
+                    if (required) summary += `当前关卡必须做到：${required}\n`;
+                    if (forbidden) summary += `当前关卡禁止提前出现：${forbidden}\n`;
+                    if (engineHints.value?.preferRepairOverRewrite) summary += '优先在现有代码基础上局部修复，不要无故整页重写。\n';
+
+                    return summary;
+                };
+
+                const extractCodeFromReply = (reply = '') => {
+                    if (!reply) return '';
+
+                    const tick3 = String.fromCharCode(96, 96, 96);
+                    const regexMatch = new RegExp(tick3 + '(?:html|xml|vue)?\\s*([\\s\\S]*?)(?:' + tick3 + '|$)', 'i');
+                    const match = reply.match(regexMatch);
+
+                    let codeExtracted = '';
+                    if (match && match[1] && match[1].includes('<')) {
+                        codeExtracted = match[1].trim();
+                    } else if (reply.includes('<')) {
+                        codeExtracted = reply.substring(reply.indexOf('<')).trim();
+                        codeExtracted = codeExtracted.replace(new RegExp(tick3 + '$'), '').trim();
+                    }
+
+                    if (codeExtracted && !/<!doctype/i.test(codeExtracted)) {
+                        codeExtracted = '<!DOCTYPE html>\n' + codeExtracted;
+                    }
+
+                    return codeExtracted;
+                };
+
+                const sendMessage = async () => {
+                    if (!userInput.value.trim() || isLoading.value) return;
+
+                    chatLog.value.push({ role: 'user', content: userInput.value });
+                    userInput.value = '';
+                    nextTick(() => autoResize());
+                    isLoading.value = true;
+                    scrollToBottom();
+                    showSourceCode.value = false;
+
+                    try {
+                        const history = chatLog.value
+                            .filter(m => m.role !== 'system')
+                            .map(m => ({
+                                role: m.role === 'ai' ? 'assistant' : 'user',
+                                content: m.content
+                            }));
+
+                        const tick3 = String.fromCharCode(96, 96, 96);
+                        const stepData = currentStepData.value || {};
+
+                        let systemContent = `你现在是 AILab 的一名严格且专业的 AI 架构导师。\n${buildStageSummary()}\n`;
+                        systemContent += '【绝对指令】\n';
+                        systemContent += '1. 先判断学生输入是否真的在完成当前关卡目标。\n';
+                        systemContent += '2. 如果输入是乱码、闲聊、或明显偏离当前关卡，请不要输出代码，只给出温和的纠偏建议。\n';
+                        systemContent += '3. 只有当输入与当前关卡匹配时，才输出一个包裹在 ```html 里的完整 HTML 文档。\n';
+                        systemContent += '4. 必须严格遵守当前关卡阶段边界，不要提前把后面关卡的功能全部做完。\n';
+                        systemContent += '5. 输出前必须先自检：当前代码必须满足 mustIncludeRules，并且不能触发 forbiddenRules；如果不满足，就继续修正后再输出。\n';
+                        systemContent += '6. 除非当前关明确要求，否则不要推翻整页重写，优先在现有代码基础上局部修复。\n';
+                        systemContent += '7. 不要删除已经存在的关键 id、基础布局和可复用结构。\n';
+                        systemContent += '8. 回复格式只能是两种：A. 纯纠偏文字；B. 一个 ```html 代码块。不要把解释和代码混在一起。\n';
+
+                        if (Array.isArray(stepData.promptTemplate) && stepData.promptTemplate.length) {
+                            systemContent += `9. 当前关卡推荐实现意图：${stepData.promptTemplate.join(' ')}\n`;
+                        }
+
+                        if (Array.isArray(stepData.repairPrompt) && stepData.repairPrompt.length) {
+                            systemContent += `10. 如果用户想修复失败作品，优先参考这些修复意图：${stepData.repairPrompt.join(' ')}\n`;
+                        }
+
+                        if (currentCode.value) {
+                            systemContent += `\n（当前现有代码如下，若生成代码请尽量基于此修改）\n${tick3}html\n${currentCode.value}\n${tick3}\n`;
+                        }
+
+                        history.unshift({ role: 'system', content: systemContent });
+
+                        const response = await authFetch(LAF_CHAT_URL, {
+                            method: 'POST',
+                            body: JSON.stringify({ messages: history })
+                        });
+
+                        if (response && response.success) {
+                            chatLog.value.push({ role: 'ai', content: response.reply });
+
+                            const codeExtracted = extractCodeFromReply(response.reply);
+                            if (codeExtracted) {
+                                currentCode.value = codeExtracted;
+                            }
+                        } else {
+                            chatLog.value.push({ role: 'ai', content: '⚠️ 接口错误' });
+                            showToast('接口暂时异常', '这次请求没有成功返回结果。', 'red', '⚠️');
+                        }
+                    } catch (e) {
+                        chatLog.value.push({ role: 'ai', content: '⚠️ 云端超时' });
+                        showToast('云端超时', '这次请求等待太久了，请再试一次。', 'red', '⏳');
+                    } finally {
+                        isLoading.value = false;
+                        scrollToBottom();
+                    }
+                };
+
+                const formatMessage = (text) => {
+                    if (!text) return '';
+                    const tick3 = String.fromCharCode(96, 96, 96);
+                    const replaceRegex = new RegExp(tick3 + '[a-zA-Z]*\\n?([\\s\\S]*?)' + tick3, 'g');
+
+                    return text
+                        .replace(replaceRegex, '<div class="my-4 text-green-400 bg-zinc-900 border border-green-900 px-4 py-3 rounded-xl flex items-center justify-between shadow-inner"><span>✓ 代码渲染完成！你可以点击右上角的 <b>CODE</b> 按钮查看底层源码学习实现逻辑。</span></div>')
+                        .replace(/\*\*(.*?)\*\*/g, '<strong class="text-white font-bold">$1</strong>')
+                        .replace(/`([^`]+)`/g, '<code class="bg-zinc-800 text-blue-400 px-1 py-0.5 rounded">$1</code>');
+                };
+
+                const scrollToBottom = () => nextTick(() => {
+                    const b = document.getElementById('chat-box');
+                    if (b) b.scrollTop = b.scrollHeight;
+                });
+
+                return {
+                    isSystemLoading,
+                    isSyncing,
+                    isLoginMode,
+                    showDeployModal,
+                    isDeploying,
+                    deployUrl,
+                    showSourceCode,
+                    userToken,
+                    userInfo,
+                    loginForm,
+                    codeTimer,
+                    isLoggingIn,
+                    showProfileModal,
+                    showVipModal,
+                    vipBlockReason,
+                    editProfile,
+                    isUpdatingProfile,
+                    courses,
+                    activeCourseId,
+                    currentStep,
+                    isQuizPassed,
+                    chatLog,
+                    userInput,
+                    currentCode,
+                    isLoading,
+                    quizError,
+                    chatInput,
+                    avatarInput,
+                    activeCourseData,
+                    currentStepData,
+                    enhancedPromptTemplates,
+                    toast,
+                    feedbackModal,
+                    closeToast,
+                    closeFeedbackModal,
+                    handleFeedbackConfirm,
+                    handleFeedbackSecondary,
+                    handleFeedbackCancel,
+                    sendCode,
+                    handleAuth,
+                    logout,
+                    openProfileModal,
+                    handleVipClick,
+                    saveProfile,
+                    switchCourse,
+                    goToPayment,
+                    handleQuiz,
+                    prevStep,
+                    nextStep,
+                    exportApp,
+                    startDeploy,
+                    sendMessage,
+                    formatMessage,
+                    resetCourse,
+                    autoResize,
+                    triggerUpload,
+                    handleAvatarChange
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
