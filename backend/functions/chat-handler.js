@@ -1,29 +1,31 @@
-import cloud from '@lafjs/cloud'
+﻿import cloud from '@lafjs/cloud'
 
 export default async function (ctx) {
-  // 现在只需要接收前端传来的完整聊天历史（包含了隐式指令）
-  const { messages } = ctx.body
-  const API_KEY = process.env.DEEPSEEK_API_KEY
+  const { messages = [] } = ctx.body || {}
+  const apiKey = process.env.DEEPSEEK_API_KEY
+
+  if (!apiKey) {
+    return { success: false, error: '未配置 DeepSeek API Key' }
+  }
 
   try {
     const res = await cloud.fetch({
       url: 'https://api.deepseek.com/chat/completions',
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${API_KEY}`,
+        Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json'
       },
       data: {
-        model: "deepseek-chat",
-        messages: messages, // 直接转发给 AI
+        model: 'deepseek-chat',
+        messages,
         temperature: 0.7
       }
     })
 
-    const reply = res.data.choices[0].message.content
+    const reply = res.data?.choices?.[0]?.message?.content || 'AI 助教暂时没有返回内容。'
     return { success: true, reply }
-
-  } catch (err) {
-    return { success: false, error: "AI 服务暂时不可用" }
+  } catch (error) {
+    return { success: false, error: 'AI 服务暂时不可用' }
   }
 }

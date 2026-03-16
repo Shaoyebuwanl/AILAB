@@ -1,1283 +1,865 @@
-import cloud from '@lafjs/cloud'
+﻿import cloud from '@lafjs/cloud'
 
-export default async function (ctx) {
-  const db = cloud.database()
+const makeQuiz = (question, choices, answer, explanation) => ({
+  question,
+  choices,
+  options: choices,
+  answer,
+  explanation
+})
 
-  const ebookStyle = `
-  <style>
-    .ebook-container { display: flex; flex-direction: column; gap: 2rem; padding-bottom: 2rem; margin-top: 1rem; }
-    .ebook-page { background: linear-gradient(145deg, #18181b, #09090b); border: 1px solid #27272a; border-radius: 1.5rem; padding: 2.5rem; box-shadow: 0 20px 40px rgba(0,0,0,0.6); position: relative; overflow: hidden; transition: transform 0.4s ease, border-color 0.4s; }
-    .ebook-page:hover { transform: translateY(-4px); border-color: #3b82f6; box-shadow: 0 25px 50px rgba(59,130,246,0.15); }
-    .ebook-page::before { content: ''; position: absolute; top: -50%; left: -50%; width: 200%; height: 200%; background: radial-gradient(circle, rgba(59,130,246,0.05) 0%, transparent 60%); opacity: 0; transition: opacity 0.5s; pointer-events: none; }
-    .ebook-page:hover::before { opacity: 1; }
-    .page-num { position: absolute; bottom: 0.5rem; right: 1rem; font-size: 6rem; font-family: 'Fira Code', monospace; font-weight: 900; color: rgba(255,255,255,0.02); z-index: 0; pointer-events: none; user-select: none; }
-    .ebook-content { position: relative; z-index: 10; }
-    .ebook-image-box { width: 100%; height: 220px; background: #000; border-radius: 1rem; margin-bottom: 1.5rem; border: 1px solid #3f3f46; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
-    .ebook-image-box span { color: #71717a; font-size: 0.9rem; font-weight: bold; letter-spacing: 2px; z-index: 2; text-shadow: 0 2px 4px rgba(0,0,0,0.8); background: rgba(0,0,0,0.6); padding: 4px 12px; border-radius: 6px; backdrop-filter: blur(4px); }
-    .ebook-image-box::after { content: ''; position: absolute; inset: 0; background: linear-gradient(45deg, transparent, rgba(255,255,255,0.05), transparent); animation: sweep 3s infinite; }
-    @keyframes sweep { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
-    .scroll-hint { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; font-size: 0.85rem; color: #a1a1aa; animation: bounce 2s infinite; margin-bottom: 1rem; font-weight: bold; }
-    @keyframes bounce { 0%, 100% { transform: translateY(0); opacity: 0.6; } 50% { transform: translateY(6px); opacity: 1; } }
-    .highlight-text { color: #60a5fa; font-weight: bold; }
-    /* 新增：保姆级操作提示框与警告框样式 */
-    .action-box { background: rgba(59,130,246,0.1); border-left: 4px solid #3b82f6; padding: 1.25rem; border-radius: 0 0.5rem 0.5rem 0; margin: 1.5rem 0; }
-    .warning-box { background: rgba(245,158,11,0.1); border-left: 4px solid #f59e0b; padding: 1.25rem; border-radius: 0 0.5rem 0.5rem 0; margin: 1.5rem 0; }
-    .guide-list { list-style-type: decimal; padding-left: 1.5rem; color: #d4d4d8; margin-top: 0.5rem; font-size: 0.9rem; line-height: 1.6; }
-    .guide-list li { margin-bottom: 0.5rem; }
-    .guide-list code { background: rgba(255,255,255,0.1); padding: 0.1rem 0.3rem; border-radius: 4px; color: #93c5fd; }
-  </style>
-  `
+const makeExercise = (title, instructions, expectedOutput, selfCheckCriteria = []) => ({
+  title,
+  instructions,
+  expectedOutput,
+  selfCheckCriteria
+})
 
-  const includeRule = (value, scope = 'global', message = '') => ({
-    type: 'mustInclude',
-    value,
-    scope,
-    message: message || `缺少关键结构：${value}`
-  })
+const makeAiHelp = (scenario, howAIHelps, samplePrompt, fallbackTip) => ({
+  scenario,
+  howAIHelps,
+  samplePrompt,
+  fallbackTip
+})
 
-  const forbidRule = (value, scope = 'global', message = '') => ({
-    type: 'mustNotInclude',
-    value,
-    scope,
-    message: message || `当前关卡不该提前出现：${value}`
-  })
+const makeCheckpoint = (title, requirement, completionHint) => ({
+  title,
+  requirement,
+  completionHint
+})
 
-  const makeValidation = ({
-    passMessage,
-    failTitle,
-    rescueAfter = 2,
-    commentStrip = true,
-    mustIncludeRules = [],
-    forbiddenRules = []
-  }) => ({
-    version: 2,
-    commentStrip,
-    passMessage,
-    failTitle,
-    rescueAfter,
-    mustIncludeRules,
-    forbiddenRules
-  })
+const makeReading = (title, type, summary, url = '') => ({
+  title,
+  type,
+  summary,
+  url
+})
 
-  const courseDatabase = {
-    pomodoro: {
-      title: '全栈实践：番茄时钟',
-      icon: '⏱️',
-      isPro: false,
-      finalGoal: '学完后，学生应能完成一个可直接运行并可部署的番茄时钟页面：具备极光毛玻璃 UI、自定义分钟数、稳定倒计时、SVG 进度环、开始/暂停/重置、基于用户手势解锁的可靠提示音，以及完整交互闭环。',
-      engineHints: {
-        validationMode: 'scoped-rules',
-        stripCommentsBeforeValidate: true,
-        preferRepairOverRewrite: true,
-        rescueAfter: 2
-      },
-      steps: [
-        {
-          title: 'Chapter 1：打造极光专注舱 (UI构建)',
-          content: ebookStyle + `
-          <div class="scroll-hint">
-            <span>👇 先把界面骨架搭稳，再做功能</span>
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
-          </div>
-          <div class="ebook-container">
-            <div class="ebook-page">
-              <span class="page-num">01</span>
-              <div class="ebook-content">
-                <div class="ebook-image-box"><img src="https://images.unsplash.com/photo-1555066931-4365d14bab8c?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80" alt="UI" class="absolute inset-0 w-full h-full object-cover opacity-40"></div>
-                <h4 class="text-xl font-black text-white mb-3">🧱 这一关只做外壳</h4>
-                <p class="text-zinc-400 text-sm leading-relaxed mb-3">你现在需要的不是功能，而是一张可扩展的主卡片。后面的输入框、圆环、按钮和倒计时都会挂在这张卡片上。</p>
-                <p class="text-zinc-400 text-sm leading-relaxed">所以这一步故意不让你写 JavaScript，也不让你先塞时间和按钮。</p>
-              </div>
-            </div>
-            <div class="ebook-page border-blue-500/50">
-              <span class="page-num text-blue-500/10">02</span>
-              <div class="ebook-content">
-                <h4 class="text-xl font-black text-blue-400 mb-3">🎯 本关结果</h4>
-                <p class="text-zinc-300 text-sm leading-relaxed">得到一个全屏深色渐变背景，中间是一张毛玻璃主卡片，卡片内部只有标题区和空白占位区。</p>
-              </div>
-            </div>
-          </div>`,
-          readings: [
-            {
-              title: 'MDN 官方：Basic concepts of grid layout',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Grid_layout/Basic_concepts',
-              note: '帮助你稳定搭建卡片内部区域。'
-            },
-            {
-              title: 'MDN 官方：CSS grid layout',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Grid_layout',
-              note: '提前建立布局意识，后面扩展更稳。'
-            }
-          ],
-          guidedBuild: [
-            '创建全屏根容器。',
-            '加入深色渐变背景。',
-            '中间放一张带圆角和毛玻璃效果的主卡片。',
-            '卡片内部先只放标题和空白占位区。'
-          ],
-          checkpoint: [
-            '页面是否已经全屏居中？',
-            '主卡片是否有毛玻璃效果？',
-            '这一关是否没有写任何 JS？'
-          ],
-          deliverable: '完成一个稳定的番茄时钟 UI 外壳。',
-          quiz: {
-            question: '实现毛玻璃效果，除了背景半透明，还必须用到哪个关键的 CSS 魔法滤镜？',
-            options: ['box-shadow (阴影)', 'backdrop-filter: blur() (背景模糊)', 'opacity (整体透明度)'],
-            answer: 'backdrop-filter: blur() (背景模糊)',
-            explanation: '单纯透明只会让卡片发灰，真正的毛玻璃需要 blur。'
-          },
-          promptTemplate: [
-            '请在不添加任何 JavaScript 的前提下，只完成番茄时钟第1关骨架：生成一个全屏深色渐变背景，中间放一张宽约350px的毛玻璃主卡片。卡片内部只保留标题区和一个空白内容占位区，不要加入时间数字、输入框、按钮、任务列表、统计面板、页脚文案。',
-            '请输出完整 HTML + Tailwind CSS。目标是一个干净、可扩展的 UI 外壳，而不是成品页。'
-          ],
-          fallbackPrompt: [
-            '你刚才把后面关卡的内容提前做出来了。请回到第1关，只保留：全屏渐变背景 + 中央毛玻璃主卡片 + 标题 + 空占位区。删除按钮、倒计时数字、输入框、SVG、JS。'
-          ],
-          repairPrompt: [
-            '不要重写整页，只修复当前代码，让它回到第1关要求：保留深色渐变背景、毛玻璃主卡片、标题和空占位区；删除 JS、按钮、输入框、SVG 和时间数字。'
-          ],
-          rescueScaffold: `<!DOCTYPE html>
-<html lang="zh">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pomodoro Step1</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="min-h-screen bg-gradient-to-br from-zinc-950 via-slate-900 to-blue-950 flex items-center justify-center text-white">
-  <main class="w-full max-w-[350px] rounded-3xl bg-black/30 backdrop-blur-xl border border-white/10 p-8 shadow-2xl">
-    <h1 class="text-3xl font-bold mb-4">极光专注舱</h1>
-    <div class="h-40 rounded-2xl border border-dashed border-white/15"></div>
-  </main>
-</body>
-</html>`,
-          validation: makeValidation({
-            passMessage: '外壳已经搭稳了，可以开始放输入框和圆环了。',
-            failTitle: '这一步先只做 UI 外壳，不要把后面的功能提前塞进来。',
-            rescueAfter: 2,
-            mustIncludeRules: [
-              includeRule('bg-gradient', 'global', '需要全屏渐变背景氛围'),
-              includeRule('backdrop-blur', 'global', '需要毛玻璃主卡片'),
-              includeRule('max-w-[350px]', 'global', '主卡片宽度还没有收住')
-            ],
-            forbiddenRules: [
-              forbidRule('<svg', 'global', '这一关还没到圆环界面'),
-              forbidRule('setInterval', 'scriptOnly', '这一关不能提前写倒计时逻辑'),
-              forbidRule('AudioContext', 'scriptOnly', '这一关还没到提示音'),
-              forbidRule('25:00', 'visibleDom', '这一关还不需要时间文本'),
-              forbidRule('START', 'visibleDom', '这一关还不需要控制按钮')
-            ]
-          }),
-          ai_constraint: '这是纯 UI 骨架关。绝对不能写任何 JavaScript，不能出现倒计时数字、控制按钮、输入框或 SVG 圆环。'
-        },
-        {
-          title: 'Chapter 2：视觉大升级：SVG 霓虹发光环',
-          content: ebookStyle + `
-          <div class="scroll-hint">
-            <span>👇 这一章只把静态界面做完整</span>
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
-          </div>
-          <div class="ebook-container">
-            <div class="ebook-page">
-              <span class="page-num">01</span>
-              <div class="ebook-content">
-                <h4 class="text-xl font-black text-white mb-3">🎨 用 SVG 把时间变成可视化对象</h4>
-                <p class="text-zinc-400 text-sm leading-relaxed mb-3">这一关要把输入区、SVG 双层圆环、中心时间文本和 START 按钮摆出来，但仍然不要写任何倒计时逻辑。</p>
-                <p class="text-zinc-400 text-sm leading-relaxed">也就是说，这一步的成品看起来像计时器，但它还是静态的。</p>
-              </div>
-            </div>
-          </div>`,
-          readings: [
-            {
-              title: 'MDN 官方：SVG Element Reference',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/SVG/Element',
-              note: '理解 SVG 常见元素。'
-            },
-            {
-              title: 'MDN 官方：<circle>',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/SVG/Element/circle',
-              note: '直接学习 circle 的 cx、cy、r。'
-            }
-          ],
-          guidedBuild: [
-            '顶部加入分钟输入框。',
-            '中间加入一个双层 SVG 圆环。',
-            '中心显示默认时间 25:00。',
-            '底部只放一个 START 按钮。'
-          ],
-          checkpoint: [
-            '是否已经有输入框？',
-            '是否有双层圆环和中心时间文本？',
-            '是否依然没有任何 JS 逻辑？'
-          ],
-          deliverable: '完成静态版番茄时钟界面。',
-          quiz: {
-            question: '在前端开发中，如果想绘制出边缘极为清晰、放大绝对不失真，还能通过代码精准控制的进度环图形，最佳技术选型是？',
-            options: ['普通图片 (jpg/png)', 'SVG (可缩放矢量图形)', 'CSS border'],
-            answer: 'SVG (可缩放矢量图形)',
-            explanation: '进度环需要可计算、可缩放、可动态控制，SVG 最适合。'
-          },
-          promptTemplate: [
-            '请在第1关骨架基础上，只完成番茄时钟第2关静态界面：卡片顶部加入分钟输入框，中间加入一个 SVG 双层圆环，圆环中心显示默认时间 25:00，底部只放一个 START 按钮。',
-            '请不要写任何 JavaScript，不要加入 RESET，不要做任务列表、统计面板或铃声。我要的是完整但静态的时间视觉布局。'
-          ],
-          fallbackPrompt: [
-            '请修正为第2关静态版：保留输入框 + SVG 双层圆环 + 中心时间文本 + 一个 START 按钮。移除所有 JS、RESET、音频和多余模块。'
-          ],
-          repairPrompt: [
-            '不要重写整页，只在现有结构上补出静态版输入框、双层 SVG 圆环、中心 25:00 和一个 START 按钮。删除 JS、RESET 和提示音。'
-          ],
-          rescueScaffold: `<!DOCTYPE html>
-<html lang="zh">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pomodoro Step2</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="min-h-screen bg-gradient-to-br from-zinc-950 via-slate-900 to-blue-950 flex items-center justify-center text-white">
-  <main class="w-full max-w-[380px] rounded-3xl bg-black/30 backdrop-blur-xl border border-white/10 p-8 shadow-2xl text-center">
-    <input type="number" value="25" class="w-full mb-6 px-4 py-3 rounded-xl bg-zinc-900/70 border border-zinc-700 text-center outline-none" />
-    <div class="relative w-[250px] h-[250px] mx-auto mb-6">
-      <svg class="w-full h-full -rotate-90" viewBox="0 0 250 250">
-        <circle cx="125" cy="125" r="110" fill="none" stroke="#334155" stroke-width="10"></circle>
-        <circle cx="125" cy="125" r="110" fill="none" stroke="#3b82f6" stroke-width="10" stroke-linecap="round"></circle>
-      </svg>
-      <div class="absolute inset-0 flex items-center justify-center text-4xl font-bold">25:00</div>
+const makeNode = (config) => ({
+  quiz: null,
+  aiHelp: [],
+  readings: [],
+  reward: {},
+  reviewContent: '',
+  ...config
+})
+
+const legacyContent = (skill, chapter, node) => `
+  <div style="display:flex;flex-direction:column;gap:14px;padding:18px;border-radius:24px;border:1px solid rgba(96,165,250,0.18);background:linear-gradient(180deg,rgba(12,18,32,0.95),rgba(8,12,24,0.98));color:#e2e8f0;">
+    <div style="display:inline-flex;align-items:center;padding:6px 12px;border-radius:999px;background:rgba(59,130,246,0.12);color:#bfdbfe;font-size:12px;font-weight:700;">${skill.title}</div>
+    <h3 style="margin:0;font-size:28px;font-weight:900;color:#fff;">${node.title}</h3>
+    <p style="margin:0;font-size:14px;line-height:1.8;color:#cbd5e1;">${node.objective}</p>
+    <div style="padding:14px 16px;border-radius:18px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.14);">
+      <div style="font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#94a3b8;">章节</div>
+      <div style="margin-top:8px;font-size:16px;color:#fff;font-weight:700;">${chapter.title}</div>
+      <div style="margin-top:8px;font-size:14px;line-height:1.8;color:#cbd5e1;">${node.shortContent}</div>
     </div>
-    <button class="w-full py-3 rounded-xl bg-white text-black font-bold">START</button>
-  </main>
-</body>
-</html>`,
-          validation: makeValidation({
-            passMessage: '静态界面已经完整，下一步可以开始接倒计时逻辑。',
-            failTitle: '这一关要的是完整静态界面，不要提前进入功能闭环。',
-            rescueAfter: 2,
-            mustIncludeRules: [
-              includeRule('<svg', 'global', '还没有 SVG 圆环容器'),
-              includeRule('<circle', 'global', '圆环至少要有 circle 图形'),
-              includeRule('25:00', 'visibleDom', '圆环中心需要默认时间文本'),
-              includeRule('input', 'global', '顶部输入框还没出现')
-            ],
-            forbiddenRules: [
-              forbidRule('setInterval', 'scriptOnly', '这一关还不能开始写倒计时'),
-              forbidRule('clearInterval', 'scriptOnly', '这一关还没到暂停重置'),
-              forbidRule('AudioContext', 'scriptOnly', '这一关还没到提示音'),
-              forbidRule('RESET', 'visibleDom', '这一关暂时只需要 START 按钮')
-            ]
-          }),
-          ai_constraint: '这一关只能做视觉布局。允许输入框、圆环、中心时间、一个开始按钮；禁止任何 JS 定时器和控制逻辑。'
-        },
-        {
-          title: 'Chapter 3：自由掌控：定时器与自由时间设置',
-          content: ebookStyle + `
-          <div class="scroll-hint">
-            <span>👇 这一章让时间真正开始流动</span>
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
-          </div>
-          <div class="ebook-container">
-            <div class="ebook-page">
-              <span class="page-num">01</span>
-              <div class="ebook-content">
-                <h4 class="text-xl font-black text-white mb-3">⏱️ 这一步只做“读值 + 倒计时”</h4>
-                <p class="text-zinc-400 text-sm leading-relaxed mb-3">点击 START 时读取输入框分钟数，把它换成秒数，再用 setInterval 每秒更新一次中心时间文本。</p>
-                <p class="text-zinc-400 text-sm leading-relaxed">现在先别碰圆环联动、RESET 和铃声，只把倒计时文本做扎实。</p>
-              </div>
-            </div>
-          </div>`,
-          readings: [
-            {
-              title: 'MDN 官方：Window.setInterval()',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/API/Window/setInterval',
-              note: '理解定时器如何重复执行。'
-            },
-            {
-              title: 'MDN 官方：Window.clearInterval()',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/API/Window/clearInterval',
-              note: '提前建立“定时器必须可清理”的意识。'
-            }
-          ],
-          guidedBuild: [
-            '获取输入框、时间文本、开始按钮的 DOM。',
-            '点击 START 时读取 input.value。',
-            '把分钟数乘以 60 变成总秒数。',
-            '开启 setInterval，每秒更新一次 mm:ss。'
-          ],
-          checkpoint: [
-            '点击 START 后时间是否开始倒数？',
-            '输入不同分钟数时逻辑是否都正常？',
-            '是否用 padStart 保证两位数显示？'
-          ],
-          deliverable: '完成“自定义分钟数 + 倒计时显示”逻辑。',
-          quiz: {
-            question: '要让用户可以自由设置专注时间，我们需要在用户点击开始时，使用 JavaScript 去哪里获取他们填写的时间数值？',
-            options: ['从 CSS 文件里读取', '从 <input> 输入框的 value 属性中读取', '通过 setInterval 获取'],
-            answer: '从 <input> 输入框的 value 属性中读取',
-            explanation: '定时器只负责重复执行逻辑，真正的时间来源应该是输入框里的值。'
-          },
-          promptTemplate: [
-            '请在现有番茄时钟界面基础上，只补第3关逻辑：点击 START 后读取输入框的分钟数，把它乘以 60 变成总秒数，使用 setInterval 每秒更新中心时间文本。显示格式必须是 mm:ss，并使用 padStart 补齐两位数。',
-            '请不要实现圆环联动、RESET、音效、isRunning 锁。只把自定义时间 + 倒计时文本更新做扎实。'
-          ],
-          fallbackPrompt: [
-            '请只修复第3关核心：读取 input.value、换算成秒、setInterval 每秒更新一次 timeDisplay、格式是 padStart 的 mm:ss。不要加入圆环动画、RESET、Audio 或 isRunning。'
-          ],
-          repairPrompt: [
-            '保持现有 HTML 结构不变，只补上：读取 input.value、换算成秒、setInterval 倒计时、padStart 格式化中心时间文本。不要写圆环联动、RESET、提示音或 isRunning。'
-          ],
-          rescueScaffold: `
-const input = document.getElementById('minutesInput');
-const timeDisplay = document.getElementById('timeDisplay');
-const startBtn = document.getElementById('startBtn');
+  </div>
+`
 
-let timer = null;
-let totalTime = 25 * 60;
-let timeLeft = totalTime;
-
-function updateDisplay() {
-  const min = String(Math.floor(timeLeft / 60)).padStart(2, '0');
-  const sec = String(timeLeft % 60).padStart(2, '0');
-  timeDisplay.textContent = \`\${min}:\${sec}\`;
-}
-
-startBtn.addEventListener('click', () => {
-  totalTime = Number(input.value || 25) * 60;
-  timeLeft = totalTime;
-  updateDisplay();
-
-  clearInterval(timer);
-  timer = setInterval(() => {
-    timeLeft--;
-    updateDisplay();
-    if (timeLeft <= 0) clearInterval(timer);
-  }, 1000);
-});
-
-updateDisplay();`,
-          validation: makeValidation({
-            passMessage: '倒计时已经能跑起来了，下一步可以让圆环和时间同步。',
-            failTitle: '这一关先把“读值 + 倒计时文本更新”做稳，不要提前做完整闭环。',
-            rescueAfter: 2,
-            mustIncludeRules: [
-              includeRule('setInterval', 'scriptOnly', '还没有真正开始每秒更新'),
-              includeRule('.value', 'scriptOnly', '还没有从输入框读取分钟数'),
-              includeRule('padStart', 'scriptOnly', '时间格式还没补齐两位数')
-            ],
-            forbiddenRules: [
-              forbidRule('strokeDashoffset', 'scriptOnly', '这一关先别做圆环联动'),
-              forbidRule('AudioContext', 'scriptOnly', '这一关还没到提示音'),
-              forbidRule('RESET', 'visibleDom', '这一关还没到重置按钮'),
-              forbidRule('isRunning', 'scriptOnly', '这一关先别加状态锁')
-            ]
-          }),
-          ai_constraint: '这一关只允许实现读取输入值与倒计时显示。禁止提前加入 SVG 进度联动、暂停恢复、重置或铃声。'
-        },
-        {
-          title: 'Chapter 4：跨越千年的数学：光环联动算法',
-          content: ebookStyle + `
-          <div class="scroll-hint">
-            <span>👇 这一章把时间和圆环真正连起来</span>
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
-          </div>
-          <div class="ebook-container">
-            <div class="ebook-page">
-              <span class="page-num">01</span>
-              <div class="ebook-content">
-                <h4 class="text-xl font-black text-white mb-3">📐 把数学比例映射成视觉效果</h4>
-                <p class="text-zinc-400 text-sm leading-relaxed mb-3">只要先算出圆环总周长，再根据剩余时间比例计算 dashoffset，进度环就能随着时间缩短。</p>
-                <p class="text-zinc-400 text-sm leading-relaxed">这一关只处理圆环联动，不做 RESET、暂停和提示音。</p>
-              </div>
-            </div>
-          </div>`,
-          readings: [
-            {
-              title: 'MDN 官方：<circle>',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/SVG/Element/circle',
-              note: '帮助理解半径与圆周长。'
-            },
-            {
-              title: 'MDN 官方：SVG Element Reference',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/SVG/Element',
-              note: '理解 SVG 图形控制的上下文。'
-            }
-          ],
-          guidedBuild: [
-            '为高亮圆环设置可选中的 id。',
-            '计算 circumference = 2 * Math.PI * r。',
-            '初始化 strokeDasharray。',
-            '每次倒计时更新时按剩余比例更新 strokeDashoffset。'
-          ],
-          checkpoint: [
-            '圆环是否会随着时间同步减少？',
-            '开始时是否是完整圆环？',
-            '结束时是否接近消失？'
-          ],
-          deliverable: '完成倒计时文本和 SVG 圆环联动。',
-          quiz: {
-            question: '如果我们想计算出半径(r)为 110 的 SVG 圆形的总周长，应该使用哪个数学公式？',
-            options: ['r * r', '2 * Math.PI * r', 'Math.PI * r * r (求面积)'],
-            answer: '2 * Math.PI * r',
-            explanation: '这里需要的是圆周长，不是面积。'
-          },
-          promptTemplate: [
-            '请在已有倒计时逻辑基础上，只补第4关 SVG 联动：使用半径 r=110 计算圆周长 circumference = 2 * Math.PI * r，把高亮圆环的 strokeDasharray 设为 circumference，并在倒计时更新时按 (1 - timeLeft / totalTime) * circumference 计算 strokeDashoffset。',
-            '不要加入 RESET、铃声、isRunning、AudioContext。目标只有一个：让圆环随时间同步减少。'
-          ],
-          fallbackPrompt: [
-            '请只修复第4关：必须出现 Math.PI、strokeDasharray、strokeDashoffset，并把它们真正接到倒计时更新逻辑里。先不要实现 RESET、铃声和 isRunning。'
-          ],
-          repairPrompt: [
-            '不要重写整页，只在现有倒计时逻辑上补充：circumference 计算、strokeDasharray 初始化、strokeDashoffset 按剩余时间比例更新。不要添加 RESET、提示音或状态锁。'
-          ],
-          rescueScaffold: `
-const ring = document.getElementById('progressRing');
-const r = 110;
-const circumference = 2 * Math.PI * r;
-ring.style.strokeDasharray = circumference;
-ring.style.strokeDashoffset = 0;
-
-function updateRing() {
-  const progress = 1 - timeLeft / totalTime;
-  ring.style.strokeDashoffset = progress * circumference;
-}
-`,
-          validation: makeValidation({
-            passMessage: '圆环和时间已经联动，下一步可以把暂停、重置和提示音收口。',
-            failTitle: '这一关只做圆环联动，请把数学和视觉先连稳。',
-            rescueAfter: 2,
-            mustIncludeRules: [
-              includeRule('Math.PI', 'scriptOnly', '还没有计算圆环周长'),
-              includeRule('strokeDasharray', 'scriptOnly', '还没有初始化圆环总长度'),
-              includeRule('strokeDashoffset', 'scriptOnly', '还没有让圆环跟时间联动')
-            ],
-            forbiddenRules: [
-              forbidRule('AudioContext', 'scriptOnly', '这一关还没到提示音'),
-              forbidRule('RESET', 'visibleDom', '这一关还没到重置按钮'),
-              forbidRule('isRunning', 'scriptOnly', '这一关先别做状态锁')
-            ]
-          }),
-          ai_constraint: '这一关是数学映射到视觉的单一目标关。只能处理圆环周长和 dashoffset 联动，不能提前做最终闭环。'
-        },
-        {
-          title: 'Chapter 5：状态机锁与沉浸闭环',
-          content: ebookStyle + `
-          <div class="scroll-hint">
-            <span>👇 最后一章把它收口成真正可用的小应用</span>
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
-          </div>
-          <div class="ebook-container">
-            <div class="ebook-page">
-              <span class="page-num">01</span>
-              <div class="ebook-content">
-                <h4 class="text-xl font-black text-white mb-3">🔒 这一步决定它是不是“真成品”</h4>
-                <p class="text-zinc-400 text-sm leading-relaxed mb-3">你现在要补齐四件事：只能有一个定时器、支持 START / PAUSE、支持 RESET、结束时能可靠响一声。</p>
-                <p class="text-zinc-400 text-sm leading-relaxed mb-3">提示音必须基于用户手势解锁音频环境，不能等时间结束才第一次初始化音频。</p>
-              </div>
-            </div>
-          </div>`,
-          readings: [
-            {
-              title: 'MDN 官方：Window.clearInterval()',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/API/Window/clearInterval',
-              note: '理解为什么暂停和结束时必须清理定时器。'
-            },
-            {
-              title: 'MDN 官方：Window.setTimeout()',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/API/Window/setTimeout',
-              note: '理解和 setInterval 的区别。'
-            }
-          ],
-          guidedBuild: [
-            '增加 isRunning 状态锁。',
-            '把 START 做成 START / PAUSE 切换。',
-            '加入 RESET 按钮，恢复时间和圆环。',
-            '在第一次点击 START 时创建或 resume AudioContext。',
-            '时间归零时播放短 beep。'
-          ],
-          checkpoint: [
-            '连续点 START 时是否仍然只有一个定时器？',
-            'PAUSE 后是否真的停止？',
-            'RESET 后时间和圆环是否恢复？',
-            '时间归零时是否能稳定发声？'
-          ],
-          deliverable: '完成一个可直接运行并可部署的番茄时钟成品。',
-          quiz: {
-            question: '当番茄时钟被暂停或结束时，我们为什么必须调用 clearInterval()？',
-            options: ['为了让按钮颜色更好看', '为了停止已经启动的重复计时器，避免后台继续执行', '为了读取输入框的新数值'],
-            answer: '为了停止已经启动的重复计时器，避免后台继续执行',
-            explanation: 'clearInterval 是暂停、结束和重置都必须考虑的核心。'
-          },
-          promptTemplate: [
-            '请基于当前番茄时钟代码完成最终稳定成品，不要重写整页结构。必须保留并正确使用这些元素 id：minutesInput、timeDisplay、progressRing、startBtn、resetBtn。',
-            '要求：1）点击 START 开始；2）再次点击变成 PAUSE 并暂停；3）RESET 恢复到输入框对应的初始时间；4）progressRing 跟随时间推进；5）只能有一个定时器在运行，必须使用 isRunning 与 clearInterval；6）结束提示音不要依赖远程 new Audio() 临时播放，请使用 Web Audio API，在第一次用户点击 START 时创建或恢复 AudioContext，时间归零时播放一个短 beep；7）可以加一个卡片高亮结束反馈；8）输出完整可运行 HTML。'
-          ],
-          fallbackPrompt: [
-            '请不要重写整个页面，只在现有结构上补完最终闭环。重点修复：START/PAUSE 切换、RESET、单一定时器、progressRing 联动，以及基于用户手势解锁的 Web Audio API beep 提示音。'
-          ],
-          repairPrompt: [
-            '保持现有 id 和布局不变，只补齐：isRunning 状态锁、START/PAUSE、RESET、clearInterval 清理、AudioContext 在 startBtn 点击事件内初始化或 resume、结束时播放 beep。'
-          ],
-          rescueScaffold: `
-let timer = null;
-let isRunning = false;
-let audioCtx = null;
-
-function ensureAudioReady() {
-  if (!audioCtx) {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+const toLegacyStep = (skill, chapter, node, index) => ({
+  id: node.id,
+  title: node.title,
+  subtitle: chapter.title,
+  description: node.shortContent,
+  chapterNumber: chapter.order,
+  estimatedTime: `${node.estimatedMinutes} 分钟`,
+  content: legacyContent(skill, chapter, node),
+  readings: (node.readings || []).map((item) => ({ title: item.title, url: item.url || '', note: item.summary || '' })),
+  guidedBuild: node.exercise?.instructions || [node.objective],
+  checkpoint: [
+    node.checkpoint?.requirement || '完成当前节点任务',
+    ...(node.exercise?.selfCheckCriteria || []),
+    node.checkpoint?.completionHint || '确认你已经拿到本节输出'
+  ],
+  deliverable: node.exercise?.expectedOutput || node.reward?.description || '完成当前节点',
+  quiz: node.quiz || makeQuiz(
+    `完成「${node.title}」后，下一步最应该做什么？`,
+    ['继续进入下一个节点', '直接跳过不练', '等全部学完再做'],
+    '继续进入下一个节点',
+    'AILab 的学习方式是小步推进，完成一节就推进下一节。'
+  ),
+  promptTemplate: (node.aiHelp || []).map((item) => item.samplePrompt).filter(Boolean),
+  fallbackPrompt: (node.aiHelp || []).map((item) => item.fallbackTip).filter(Boolean),
+  repairPrompt: [`请围绕「${node.title}」帮我把这一步补完整。`],
+  missionInput: node.exercise?.instructions?.[0] || node.objective,
+  missionOutput: node.exercise?.expectedOutput || node.reward?.description || '完成当前节点',
+  validation: {
+    version: 1,
+    passMessage: `已完成第 ${index + 1} 个学习节点，可以进入下一步。`,
+    failTitle: '请先完成当前节点任务再继续。'
   }
-  if (audioCtx.state === 'suspended') {
-    audioCtx.resume();
-  }
-}
+})
 
-function playBeep() {
-  if (!audioCtx) return;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = 'sine';
-  osc.frequency.value = 880;
-  gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.18, audioCtx.currentTime + 0.01);
-  gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.35);
-  osc.connect(gain);
-  gain.connect(audioCtx.destination);
-  osc.start();
-  osc.stop(audioCtx.currentTime + 0.35);
-}
-`,
-          validation: makeValidation({
-            passMessage: '番茄时钟已经具备完整闭环，可以直接运行和部署。',
-            failTitle: '最后一关的目标是稳定成品，请补齐暂停、重置、单一定时器和可靠提示音。',
-            rescueAfter: 2,
-            mustIncludeRules: [
-              includeRule('minutesInput', 'global', '输入框 id 不能丢'),
-              includeRule('timeDisplay', 'global', '时间显示节点 id 不能丢'),
-              includeRule('progressRing', 'global', '圆环节点 id 不能丢'),
-              includeRule('startBtn', 'global', '开始按钮 id 不能丢'),
-              includeRule('resetBtn', 'global', '重置按钮 id 不能丢'),
-              includeRule('isRunning', 'scriptOnly', '还没有状态锁'),
-              includeRule('clearInterval', 'scriptOnly', '还没有清理定时器'),
-              includeRule('AudioContext', 'scriptOnly', '还没有使用 Web Audio API'),
-              includeRule('resume', 'scriptOnly', '还没有处理音频上下文恢复'),
-              includeRule('startBtn.addEventListener', 'scriptOnly', '需要在按钮点击里初始化或恢复音频'),
-              includeRule('strokeDashoffset', 'scriptOnly', '圆环联动不能丢')
-            ],
-            forbiddenRules: [
-              forbidRule('const audioCtx = new AudioContext()', 'scriptOnly', 'AudioContext 不能在全局直接初始化'),
-              forbidRule('const audioCtx=new AudioContext()', 'scriptOnly', 'AudioContext 不能在全局直接初始化')
-            ]
-          }),
-          ai_constraint: '这是最终交付关。禁止删掉既有 id，禁止换成一次性写死页面。必须做成稳定、可暂停、可重置、可发出提示音的完整番茄时钟。特别要求：AudioContext 的初始化或 resume() 必须写在 startBtn 的 click 事件监听器内部，绝不能写在全局作用域。'
-        }
-      ]
-    },
+const buildSkill = (definition) => {
+  const chapters = definition.chapters.map((chapter, chapterIndex) => {
+    const mapNodes = chapter.mapNodes.map((node, nodeIndex) => makeNode({
+      ...node,
+      id: node.id || `${definition.id}-${chapter.id}-${nodeIndex + 1}`,
+      order: node.order || nodeIndex + 1,
+      chapterId: chapter.id
+    }))
 
-    ai_vtuber: {
-      title: '手搓虚拟主播：大模型与音视频流',
-      icon: '🎙️',
-      isPro: true,
-      finalGoal: '学完后，学生应能完成一个可直接部署为网页、并能挂进 OBS Browser Source 的虚拟主播页面：具备配置面板填写真实 API、流式文本输出、原生语音播报、状态同步、WebSocket真实消息队列防崩，以及普通模式 / 绿幕模式切换。默认建议在 Chromium 桌面端完成课程。',
-      engineHints: {
-        validationMode: 'scoped-rules',
-        stripCommentsBeforeValidate: true,
-        preferRepairOverRewrite: true,
-        rescueAfter: 2
+    return {
+      id: chapter.id,
+      title: chapter.title,
+      subtitle: chapter.subtitle || '',
+      description: chapter.description,
+      order: chapter.order || chapterIndex + 1,
+      estimatedTime: chapter.estimatedTime,
+      unlockRule: chapter.unlockRule || {
+        type: chapterIndex === 0 ? 'immediate' : 'previous-chapter',
+        message: chapterIndex === 0 ? '首次进入即可开始' : '完成上一章 checkpoint 后解锁'
       },
-      steps: [
-        {
-          title: '序章：架构全景——什么是真正商用的 AI 虚拟主播？',
-          content: ebookStyle + `
-          <div class="scroll-hint">
-            <span>👇 在写下第一行代码前，先建立全局视野</span>
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
-          </div>
-          <div class="ebook-container">
-            <div class="ebook-page">
-              <span class="page-num">00</span>
-              <div class="ebook-content">
-                <div class="action-box">
-                    <h4 class="text-blue-400 font-bold mb-3 flex items-center gap-2">🗺️ 俯瞰全貌：拆解 AI 虚拟主播</h4>
-                    <p class="text-zinc-300 text-sm mb-2">对于零基础的同学来说，不要被“人工智能”、“音视频流”这些词汇吓倒。一个真正能在 B站/抖音 开播的 AI 虚拟主播，本质上只需要由前端网页把四个积木拼在一起：</p>
-                    <ul class="guide-list mt-3">
-                        <li><b>1. 躯壳 (UI层)：</b> 用网页画出的分屏界面（左边放虚拟形象，右边放聊天消息）。</li>
-                        <li><b>2. 大脑 (LLM层)：</b> 接入云端大模型（如 DeepSeek）的 API，让主播拥有灵魂和对话能力。</li>
-                        <li><b>3. 嘴巴 (TTS层)：</b> 使用浏览器自带的文本转语音技术，让文字变成真正的声音。</li>
-                        <li><b>4. 耳朵 (WS层)：</b> 通过 WebSocket 实时接收直播间的观众弹幕，实现互动。</li>
-                    </ul>
-                </div>
-                <div class="warning-box">
-                    <h4 class="text-amber-500 font-bold mb-2 flex items-center gap-2">🚀 你的首个任务：搭建地基</h4>
-                    <p class="text-zinc-300 text-sm mb-2">千里之行始于足下。本章不需要写复杂的逻辑，只需要建立一个最干净的 HTML5 网页骨架，并且引入样式库 <code>TailwindCSS</code>，为下一章的 UI 搭建做好准备。</p>
-                </div>
-              </div>
-            </div>
-          </div>`,
-          readings: [
-            {
-              title: 'MDN 官方：HTML 基础',
-              url: 'https://developer.mozilla.org/zh-CN/docs/Learn/Getting_started_with_the_web/HTML_basics',
-              note: '零基础同学必读：了解网页的基本结构。'
-            }
-          ],
-          guidedBuild: [
-            '创建一个标准的 HTML5 文件结构（包含 html, head, body）。',
-            '在 <head> 中添加 <title>虚拟主播控制台</title>。',
-            '引入 TailwindCSS 的 CDN 脚本，准备后续开发。'
-          ],
-          checkpoint: [
-            '是否包含了 DOCTYPE 声明？',
-            '是否有基础的 HTML 骨架标签？',
-            '是否成功引入了 TailwindCSS？'
-          ],
-          deliverable: '完成项目初始化：一个包含 TailwindCSS 的空白 HTML5 骨架。',
-          quiz: {
-            question: '在我们要开发的 AI 虚拟主播架构中，哪一项技术是用来充当主播“耳朵”（实时接收观众弹幕）的？',
-            options: ['CSS Grid (网格布局)', 'WebSocket (实时双向通讯)', 'Web Speech API (语音合成)'],
-            answer: 'WebSocket (实时双向通讯)',
-            explanation: 'WebSocket 提供了全双工的实时通信能力，最适合用来接收源源不断的直播间弹幕数据。'
-          },
-          promptTemplate: [
-            '我是一个零基础新手，请帮我初始化一个最干净的 HTML5 网页骨架。',
-            '要求包含 <!DOCTYPE html>, <html>, <head>, <body>，页面 <title> 设为“虚拟主播控制台”。并在 <head> 中通过 <script src="https://cdn.tailwindcss.com"></script> 引入 TailwindCSS。<body> 中暂时写一句“环境准备就绪”即可。不要写任何复杂的业务代码。'
-          ],
-          fallbackPrompt: [
-            '你写的代码超纲了，这会吓到零基础学习者。请退回序章：只保留最基础的 HTML5 骨架、title 和 TailwindCSS 引入，删除所有其他 UI 和 JS 逻辑。'
-          ],
-          repairPrompt: [
-            '清理掉多余的代码，只保留包含 TailwindCSS 引入的 HTML5 基础骨架。'
-          ],
-          rescueScaffold: `<!DOCTYPE html>
-<html lang="zh">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>虚拟主播控制台</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="bg-zinc-950 text-white flex items-center justify-center min-h-screen">
-  <h1 class="text-2xl font-bold">环境准备就绪，准备开始开发！</h1>
-</body>
-</html>`,
-          validation: makeValidation({
-            passMessage: '太棒了！地基已经打好，架构全景也已烂熟于心，我们开始盖第一层楼（搭建 UI）吧！',
-            failTitle: '请检查是否包含了完整的 HTML5 骨架，并引入了 TailwindCSS。',
-            rescueAfter: 2,
-            mustIncludeRules: [
-              includeRule('<!DOCTYPE html>', 'global', '需要声明 HTML5 文档类型'),
-              includeRule('tailwindcss.com', 'global', '需要引入 TailwindCSS')
-            ],
-            forbiddenRules: [
-              forbidRule('fetch(', 'scriptOnly', '这一关只是准备环境，还不需要发请求'),
-              forbidRule('setInterval', 'scriptOnly', '还没到打字机环节')
-            ]
-          }),
-          ai_constraint: '这是第0关序章，只能输出最基础的 HTML5 骨架和 TailwindCSS 引入。绝对不要输出任何业务逻辑（如打字机、API调用或分栏布局）。'
-        },
-        {
-          title: '第一章：先把主播“站起来”——分屏 UI、消息区与打字机特效',
-          content: ebookStyle + `
-          <div class="scroll-hint">
-            <span>👇 这一章先把页面骨架搭稳，再做打字机效果</span>
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
-          </div>
-          <div class="ebook-container">
-            <div class="ebook-page">
-              <span class="page-num">01</span>
-              <div class="ebook-content">
-                <div class="ebook-image-box">
-                  <img src="https://images.unsplash.com/photo-1558494949-ef010cbdcc31?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80" alt="Cyber UI" class="absolute inset-0 w-full h-full object-cover opacity-60">
-                </div>
-                <h4 class="text-xl font-black text-white mb-3 flex items-center gap-2"><span class="text-cyan-500">🖥️</span> 先搭出主播舞台</h4>
-                <p class="text-zinc-400 text-sm leading-relaxed mb-3">一个可用的虚拟主播页面，至少要有四块区域：左侧主播区、右侧消息流、顶部状态栏、底部控制区。先把“壳”做稳，后面所有能力才能往上叠。</p>
-              </div>
-            </div>
-            <div class="ebook-page">
-              <span class="page-num">02</span>
-              <div class="ebook-content">
-                <h4 class="text-xl font-black text-white mb-3 flex items-center gap-2"><span class="text-teal-400">⌨️</span> 为什么要做打字机效果？</h4>
-                <p class="text-zinc-400 text-sm leading-relaxed mb-3">打字机效果让用户看到：系统正在持续输出，而不是卡死了。这会成为后面大模型流式响应的视觉基础。这一章先用本地固定文本完成测试。</p>
-              </div>
-            </div>
-          </div>`,
-          readings: [
-            {
-              title: 'MDN 官方：CSS grid layout',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Grid_layout',
-              note: '最适合做左右分栏虚拟主播界面。'
-            },
-            {
-              title: 'MDN 官方：Window.setInterval()',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/API/Window/setInterval',
-              note: '理解打字机逐字更新。'
-            }
-          ],
-          guidedBuild: [
-            '创建全屏根容器。',
-            '使用 CSS Grid 做左右分栏。',
-            '顶部放状态栏，底部放输入区。',
-            '右侧创建可滚动消息区。',
-            '写打字机函数逐字更新同一个 AI 消息节点。'
-          ],
-          checkpoint: [
-            '页面是否已经形成左右分栏？',
-            '消息区是否可以独立滚动？',
-            'AI 回复是否在同一个节点里逐字增长？'
-          ],
-          deliverable: '完成一个可演示的虚拟主播基础 UI 与打字机效果。',
-          quiz: {
-            question: 'CSS 中用于实现复杂二维布局（如左侧虚拟形象面板、右侧聊天流）的现代网格系统叫什么？',
-            options: ['CSS Flexbox', 'CSS Grid', 'CSS Float'],
-            answer: 'CSS Grid',
-            explanation: '虚拟主播页面是典型二维布局，Grid 更适合做整体骨架。'
-          },
-          promptTemplate: [
-            '请在不接入任何后端接口的前提下，只完成虚拟主播第1关基础壳：使用 CSS Grid 做左右分栏，左侧为主播形象区，右侧为消息区，顶部加状态栏，底部加一个基础输入区。',
-            '再写一个手写打字机函数，用 setInterval 在同一个 AI 消息节点里逐字显示一段固定文本，并让消息区自动滚动到底部。不要写 fetch、speechSynthesis、WebSocket。'
-          ],
-          fallbackPrompt: [
-            '请回到第1关，只保留左右分栏 UI、状态栏、输入区、消息区和打字机函数。删除 fetch、TTS、WebSocket 与直播逻辑。'
-          ],
-          repairPrompt: [
-            '保持现有页面结构，只修复成第1关要求：左右分栏、顶部状态栏、底部输入区、可滚动消息区、打字机逐字更新同一条消息。删除 fetch、speechSynthesis 和 WebSocket。'
-          ],
-          rescueScaffold: `
-<div class="app grid grid-cols-[320px_1fr] min-h-screen bg-zinc-950 text-white">
-  <aside id="avatarPanel" class="border-r border-zinc-800 p-6">主播区</aside>
-  <section class="flex flex-col min-h-screen">
-    <header class="h-14 border-b border-zinc-800 px-6 flex items-center">Idle</header>
-    <main id="messageList" class="flex-1 overflow-y-auto p-6"></main>
-    <footer class="border-t border-zinc-800 p-4">输入区</footer>
-  </section>
-</div>
-<script>
-function typewriter(targetEl, text, speed = 24) {
-  let i = 0;
-  const timer = setInterval(() => {
-    targetEl.textContent += text[i] || '';
-    i++;
-    const list = document.getElementById('messageList');
-    if (list) list.scrollTop = list.scrollHeight;
-    if (i >= text.length) clearInterval(timer);
-  }, speed);
-}
-</script>`,
-          validation: makeValidation({
-            passMessage: '基础舞台已经搭稳，可以开始接真实大模型输出了。',
-            failTitle: '这一关只做 UI + 打字机，不要提前接入后端、语音或 WebSocket。',
-            rescueAfter: 2,
-            mustIncludeRules: [
-              includeRule('grid', 'global', '左右分栏还没搭起来'),
-              includeRule('setInterval', 'scriptOnly', '还没有打字机逐字更新'),
-              includeRule('scrollTop', 'scriptOnly', '还没有自动滚动到底部'),
-              includeRule('message', 'global', '消息区结构还不够明显')
-            ],
-            forbiddenRules: [
-              forbidRule('fetch(', 'scriptOnly', '这一关还不能接后端接口'),
-              forbidRule('speechSynthesis', 'scriptOnly', '这一关还不能接 TTS'),
-              forbidRule('WebSocket', 'scriptOnly', '这一关还不能接实时消息')
-            ]
-          }),
-          ai_constraint: '这一关只允许做 UI 骨架、消息渲染和打字机输出。绝不能提前接入大模型、语音或实时消息。'
-        },
-        {
-          title: '第二章：接入真实的 AI 大脑——API注册、计费与流式输出',
-          content: ebookStyle + `
-          <div class="scroll-hint">
-            <span>👇 这一章教你如何在现实中拿到大模型接口</span>
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
-          </div>
-          <div class="ebook-container">
-            <div class="ebook-page">
-              <span class="page-num">01</span>
-              <div class="ebook-content">
-                <div class="action-box">
-                    <h4 class="text-blue-400 font-bold mb-3 flex items-center gap-2">🔑 现实断层：你需要一把真实的 API 钥匙</h4>
-                    <p class="text-zinc-300 text-sm mb-2">你的页面现在没有“大脑”。真实开发中，我们绝不能把密码写死在代码里。你需要去注册平台获取 Key，然后在网页的“设置面板”里填入。</p>
-                    <p class="text-zinc-300 font-bold text-sm mt-4 mb-2">👉 步骤指南（推荐 DeepSeek 或 硅基流动）：</p>
-                    <ol class="guide-list">
-                        <li>浏览器访问 <code>platform.deepseek.com</code> 或 <code>cloud.siliconflow.cn</code> 并注册账号。</li>
-                        <li>按照国内法规，你需要完成<b>实名认证</b>。</li>
-                        <li>进入【API Keys】菜单，点击【创建 API Key】。</li>
-                        <li>你会得到一串 <code>sk-xxxxxx</code> 的字符串，<b>立刻复制它</b>（它只会显示一次）。</li>
-                    </ol>
-                </div>
-                <div class="warning-box">
-                    <h4 class="text-amber-500 font-bold mb-2 flex items-center gap-2">💰 避坑必读：关于计费与安全</h4>
-                    <p class="text-zinc-300 text-sm mb-2">真实的 AI 接口按 <b>Token (词数)</b> 计费的。新注册通常送体验额度。</p>
-                    <ul class="guide-list">
-                        <li><b>安全警告：</b> 绝对不要把你的 <code>sk-xxx</code> 随便发给别人！这也是为什么我们需要在 UI 上提供一个密码框，把 Key 保存在你电脑本地浏览器里。</li>
-                    </ul>
-                </div>
-              </div>
-            </div>
-            <div class="ebook-page">
-              <span class="page-num">02</span>
-              <div class="ebook-content">
-                <h4 class="text-xl font-black text-white mb-3 flex items-center gap-2"><span class="text-indigo-400">🌊</span> 让 AI 的话“流”出来</h4>
-                <p class="text-zinc-400 text-sm leading-relaxed mb-3">配置好密钥后，用户发送消息时，我们要通过 <code>fetch</code> 和 <code>getReader()</code> 逐块读取响应，持续更新当前的 AI 节点。</p>
-              </div>
-            </div>
-          </div>`,
-          readings: [
-            {
-              title: 'MDN 官方：localStorage',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage',
-              note: '前端如何安全地将配置保存在本地浏览器。'
-            },
-            {
-              title: 'MDN 官方：ReadableStream.getReader()',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream/getReader',
-              note: '理解如何逐块读取流式响应。'
-            }
-          ],
-          guidedBuild: [
-            '去 AI 平台注册并复制你的 API Key。',
-            '在页面顶部生成一个【配置面板 UI】(包含 API Key 输入框和保存按钮)，保存到 localStorage。',
-            '发起 fetch 请求时，从 localStorage 读取 Key，放在 Authorization 请求头里。',
-            '用 response.body.getReader() 逐块读取返回的流式内容。',
-            '持续更新同一个 AI 回复节点。'
-          ],
-          checkpoint: [
-            '页面上是否有地方可以输入 API Key 并保存？',
-            '填写 Key 后，AI 回复是否是流式，而不是一次性返回？'
-          ],
-          deliverable: '完成带配置面板的真实 AI 流式对话。',
-          quiz: {
-            question: '将 API Key 发送给大模型服务商时，通常应该把它放在 Fetch 请求的哪个部分？',
-            options: ['URL 查询参数 (如 ?key=...)', 'Headers 请求头的 Authorization 字段中', '请求体 (Body) 里面'],
-            answer: 'Headers 请求头的 Authorization 字段中',
-            explanation: '标准的 RESTful 大模型接口都要求将密钥通过 Headers 传递以保证安全。'
-          },
-          promptTemplate: [
-            '请在现有页面基础上，只补第2关真实大模型接入。非常重要：首先要在页面显眼处生成一个【配置面板 UI】，包含一个 API Key 输入框和一个保存按钮，将用户的密钥保存到 localStorage。',
-            '用户发送消息时，读取 localStorage 中的 API Key，带入 fetch 请求头中，调用大模型接口（默认以 OpenAI 格式接口为例，Endpoint使用 https://api.deepseek.com/chat/completions 占位）。',
-            '要求用 fetch + response.body.getReader() 逐块读取流式响应，并持续更新当前的 AI 回复节点。不要写 speechSynthesis 和 WebSocket。'
-          ],
-          fallbackPrompt: [
-            '请修复：必须提供一个可以输入并保存 API Key 到 localStorage 的界面。必须用 response.body.getReader() 和 TextDecoder 持续更新流式文本，不要偷换成 response.json() 一次性返回。'
-          ],
-          repairPrompt: [
-            '保持现有 UI 结构，新增一个保存 API Key 的配置面板 UI (用到 localStorage)。发送消息时用 fetch 请求，并用 reader 逐块解码，流式更新 AI 消息。不要接 TTS 或 WebSocket。'
-          ],
-          rescueScaffold: `
-const saveBtn = document.getElementById('saveKeyBtn');
-const keyInput = document.getElementById('apiKeyInput');
-if(saveBtn && keyInput) {
-  saveBtn.onclick = () => localStorage.setItem('apiKey', keyInput.value);
-  keyInput.value = localStorage.getItem('apiKey') || '';
-}
+      completionRule: chapter.completionRule || {
+        type: 'checkpoint',
+        message: '完成本章 checkpoint 节点即视为通关'
+      },
+      chapterOutcome: chapter.chapterOutcome,
+      readings: chapter.readings || [],
+      mapNodes
+    }
+  })
 
-async function streamReply(messages, targetEl) {
-  const apiKey = localStorage.getItem('apiKey');
-  const response = await fetch('https://api.deepseek.com/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': \`Bearer \${apiKey}\`
+  const mapNodes = chapters.flatMap((chapter) =>
+    chapter.mapNodes.map((node) => ({
+      ...node,
+      chapterId: chapter.id,
+      chapterTitle: chapter.title,
+      chapterOrder: chapter.order
+    }))
+  )
+
+  return {
+    _id: definition.id,
+    id: definition.id,
+    platformId: 'ailab',
+    platformType: 'ai-skill-platform',
+    entityType: 'skill',
+    trackType: 'skill-map',
+    skillType: definition.skillType || 'commercial-ai-skill',
+    category: definition.category || 'content',
+    title: definition.title,
+    subtitle: definition.subtitle,
+    description: definition.description,
+    icon: definition.icon,
+    marketValue: definition.marketValue,
+    capabilityOutcome: definition.capabilityOutcome || definition.learningOutcome,
+    finalProject: definition.finalProject,
+    projectResult: definition.projectResult || definition.finalProject,
+    difficulty: definition.difficulty,
+    suitableFor: definition.suitableFor,
+    learningOutcome: definition.learningOutcome,
+    resultPromise: definition.resultPromise || definition.learningOutcome,
+    outcomeChecklist: definition.outcomeChecklist || [],
+    finalDeliverables: definition.finalDeliverables || [],
+    stageResults: definition.stageResults || [],
+    finalOutcome: definition.finalProject,
+    estimatedDuration: definition.estimatedDuration,
+    estimatedMinutes: definition.estimatedMinutes || 120,
+    finalGoal: definition.learningOutcome,
+    entryLabel: definition.entryLabel || '进入学习',
+    isPro: !!definition.isPro,
+    freeStepCount: definition.freeStepCount || 3,
+    supportedNodeTypes: ['intro', 'concept', 'guided practice', 'mini quiz', 'project task', 'checkpoint', 'review'],
+    engineHints: {
+      validationMode: 'skill-map',
+      stripCommentsBeforeValidate: true,
+      preferRepairOverRewrite: true,
+      rescueAfter: 2
     },
-    body: JSON.stringify({ model: 'deepseek-chat', messages, stream: true })
-  });
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder('utf-8');
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    // 简化处理，真实需要正则解析 data: {...}
-    const chunk = decoder.decode(value, { stream: true });
-    targetEl.textContent += chunk; 
+    chapters,
+    mapNodes,
+    nodeCount: mapNodes.length,
+    steps: mapNodes.map((node, index) => {
+      const chapter = chapters.find((item) => item.id === node.chapterId)
+      return toLegacyStep(definition, chapter, node, index)
+    })
   }
 }
-`,
-          validation: makeValidation({
-            passMessage: '流式大模型大脑已经连通，并且密码存在本地了！可以开始让主播开口说话。',
-            failTitle: '请检查是否生成了配置面板，并且是否是真正的流式输出。',
-            rescueAfter: 2,
-            mustIncludeRules: [
-              includeRule('localStorage', 'scriptOnly', '还没有保存密钥到本地'),
-              includeRule('fetch(', 'scriptOnly', '还没有发起请求'),
-              includeRule('getReader()', 'scriptOnly', '还没有逐块读取流式响应'),
-              includeRule('Authorization', 'scriptOnly', '请求头中没有 Authorization 字段')
-            ],
-            forbiddenRules: [
-              forbidRule('speechSynthesis', 'scriptOnly', '这一关还不能接 TTS'),
-              forbidRule('WebSocket', 'scriptOnly', '这一关还不能接实时互动')
-            ]
-          }),
-          ai_constraint: '这一关必须必须实现前端存储密钥的设置UI，和真实的大模型流式请求。禁止将 API_KEY 硬编码死等用户改代码。禁止接入 TTS。'
-        },
-        {
-          title: '第三章：让主播“开口说话”——原生 TTS 与参数控制',
-          content: ebookStyle + `
-          <div class="scroll-hint">
-            <span>👇 这一章让文字变成声音，但先求稳</span>
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
-          </div>
-          <div class="ebook-container">
-            <div class="ebook-page">
-              <span class="page-num">01</span>
-              <div class="ebook-content">
-                <h4 class="text-xl font-black text-white mb-3 flex items-center gap-2"><span class="text-pink-500">🎧</span> 让文字变成语音</h4>
-                <p class="text-zinc-400 text-sm leading-relaxed mb-3">真正的商业主播会买几千块的 TTS 服务，但前端可以使用完全免费的 <b>Web Speech API</b>，调用的是你当前系统自带的离线语音引擎。</p>
-                <p class="text-zinc-400 text-sm leading-relaxed mb-3">关键是封装 <code>speak(text)</code> 函数，并把音调(pitch)调高一点，听起来更萌。</p>
-              </div>
-            </div>
-          </div>`,
-          readings: [
-            {
-              title: 'MDN 官方：SpeechSynthesisUtterance',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisUtterance',
-              note: '理解 text、voice、pitch、rate。'
-            }
-          ],
-          guidedBuild: [
-            '封装 speak(text) 函数。',
-            '尝试选择中文 voice。',
-            '设置 lang、pitch、rate。',
-            '在 AI 大模型一句话输出完成后，将完整句子传给 speak() 播报。'
-          ],
-          checkpoint: [
-            '大模型回复后，电脑是否能发出声音？',
-            '没有中文 voice 时是否做了降级提示？'
-          ],
-          deliverable: '完成稳定的原生 TTS 发声。',
-          quiz: {
-            question: '在 Web Speech API 中，真正代表“一次待播报语音请求”的对象是什么？',
-            options: ['SpeechSynthesisUtterance', 'AudioContext', 'ReadableStream'],
-            answer: 'SpeechSynthesisUtterance',
-            explanation: '每一次要说的话都会被封装成一个 utterance 对象。'
-          },
-          promptTemplate: [
-            '请在现有代码基础上，只补第3关浏览器原生 TTS：封装 speak(text) 函数，使用 speechSynthesis 和 SpeechSynthesisUtterance；代码需自动寻找系统中可用的中文 Voice。',
-            '请把 AI 流式回复彻底结束后得到的完整文本，交给 speak(text) 播报。',
-            '注意：不用做说话状态的视觉动画，也不要接 WebSocket。'
-          ],
-          fallbackPrompt: [
-            '请修复第3关：确保使用了 speechSynthesis，且在流式输出彻底结束后才触发语音播报。不要写动画同步或 WebSocket。'
-          ],
-          repairPrompt: [
-            '保持现有逻辑，只补充 speak(text) 函数：创建 SpeechSynthesisUtterance、选择中文 voice，在大模型请求结束后调用播报。不要接 WebSocket。'
-          ],
-          rescueScaffold: `
-function speak(text) {
-  if (!('speechSynthesis' in window)) return false;
 
-  const utterance = new SpeechSynthesisUtterance(text);
-  const voices = window.speechSynthesis.getVoices() || [];
-  const zhVoice = voices.find(v => (v.lang || '').toLowerCase().includes('zh'));
-
-  utterance.lang = zhVoice?.lang || 'zh-CN';
-  utterance.voice = zhVoice || null;
-  utterance.pitch = 1.3;
-  utterance.rate = 1.05;
-
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(utterance);
-  return !!zhVoice;
-}
-`,
-          validation: makeValidation({
-            passMessage: '主播已经能发声，下一步可以把状态和动画同步起来。',
-            failTitle: '这一关要的是稳定的原生 TTS，不要提前做动画同步或 WebSocket。',
-            rescueAfter: 2,
-            mustIncludeRules: [
-              includeRule('speechSynthesis', 'scriptOnly', '还没有接浏览器语音合成'),
-              includeRule('SpeechSynthesisUtterance', 'scriptOnly', '还没有创建播报对象'),
-              includeRule('voice', 'scriptOnly', '还没有尝试选择 voice'),
-              includeRule('pitch', 'scriptOnly', '还没有设置音调')
-            ],
-            forbiddenRules: [
-              forbidRule('onstart', 'scriptOnly', '这一关先不要做动画同步'),
-              forbidRule('onend', 'scriptOnly', '这一关先不要做动画同步'),
-              forbidRule('WebSocket', 'scriptOnly', '这一关还不能接实时互动')
-            ]
-          }),
-          ai_constraint: '只实现基础的原生 TTS 播报，不碰状态同步动画，不碰直播数据流。'
-        },
-        {
-          title: '第四章：让主播“活起来”——事件驱动的视觉同步',
-          content: ebookStyle + `
-          <div class="scroll-hint">
-            <span>👇 让嘴巴跟着声音动，拒绝虚假延迟</span>
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
-          </div>
-          <div class="ebook-container">
-            <div class="ebook-page">
-              <span class="page-num">01</span>
-              <div class="ebook-content">
-                <h4 class="text-xl font-black text-white mb-3 flex items-center gap-2"><span class="text-green-500">🎭</span> 拒绝“假同步”</h4>
-                <p class="text-zinc-400 text-sm leading-relaxed mb-3">写 setTimeout 去猜测语音放完会很快脱节。正确做法是监听语音引擎的 <code>onstart</code> (开始发声) 和 <code>onend</code> (结束发声) 事件，控制主播头像的高亮特效。</p>
-              </div>
-            </div>
-          </div>`,
-          readings: [
-            {
-              title: 'MDN 官方：SpeechSynthesisUtterance end event',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisUtterance/end_event',
-              note: '学习如何在结束时恢复状态。'
-            }
+const aiEditingSkill = buildSkill({
+  id: 'ai-editing-camp',
+  category: 'video',
+  skillType: 'commercial-ai-skill',
+  title: 'AI视频剪辑',
+  subtitle: '从不会剪，到能独立做出可发布的 AI 短视频',
+  description: '给零基础用户设计的商业 AI 视频剪辑训练路径。你会按地图一步步完成选题、脚本、口播字幕、粗剪、包装和发布，并最终拿到 3 条可展示作品。',
+  icon: '剪',
+  marketValue: '适合短视频创作者、电商运营、知识博主和自由职业者，直接提升内容产出速度与商业表达能力。',
+  capabilityOutcome: '能够独立完成短视频账号从选题、脚本、剪辑到发布的完整商业工作流。',
+  finalProject: '独立完成 3 条 AI 辅助短视频，并整理成一套可复用的内容工作流。',
+  projectResult: '3 条可展示的 AI 短视频作品 + 一套可复用的视频生产流程。',
+  entryLabel: '进入视频剪辑路线',
+  difficulty: 'beginner',
+  suitableFor: ['零基础创作者', '短视频运营', '想做个人品牌的人'],
+  learningOutcome: '学完后能够独立完成账号定位、选题库、脚本、配音字幕、粗剪、标题封面、发布文案与复盘。',
+  resultPromise: '学完后，你将能够独立用 AI 完成一个短视频账号从选题、脚本、口播字幕、粗剪到发布的完整流程，并稳定做出可展示作品。',
+  outcomeChecklist: [
+    '能独立确定账号方向和目标观众，不再盲目拍内容。',
+    '能用 AI 批量生成并筛选选题，建立自己的选题库。',
+    '能用 AI 写出可拍的短视频脚本，而不是只会堆提示词。',
+    '能生成口播与字幕素材，并推进到镜头表和粗剪。',
+    '能完成标题、封面、发布文案，真正把内容推到可发布状态。',
+    '能独立做出至少 1 条完整短视频，并最终形成 3 条可展示作品。'
+  ],
+  finalDeliverables: [
+    '1 份账号定位表',
+    '1 份可持续更新的选题库',
+    '3 个可拍脚本',
+    '1 套口播与字幕素材',
+    '1 条粗剪样片',
+    '1 套标题/封面/发布文案',
+    '3 条完整 AI 辅助短视频作品',
+    '1 份个人 AI 视频工作流手册'
+  ],
+  stageResults: [
+    {
+      id: 'stage-1',
+      title: '阶段一：确定内容方向',
+      description: '把“我要做视频”变成清楚的账号定位和选题方向。',
+      output: '账号定位表 + 20 个以上选题候选',
+      deliverables: ['账号定位表', '赛道判断记录', '20 个以上选题库'],
+      chapters: ['chapter-1-positioning', 'chapter-2-topics']
+    },
+    {
+      id: 'stage-2',
+      title: '阶段二：做出可拍素材',
+      description: '把选题推进成脚本、口播字幕、镜头表和粗剪版本。',
+      output: '3 个脚本 + 字幕音频方案 + 镜头表 + 1 条粗剪版',
+      deliverables: ['3 个脚本', '口播与字幕方案', '镜头表', '1 条粗剪版'],
+      chapters: ['chapter-3-script', 'chapter-4-voice-subtitles', 'chapter-5-rough-cut']
+    },
+    {
+      id: 'stage-3',
+      title: '阶段三：完成发布与复盘',
+      description: '把视频包装到可发布状态，并整理成可复用工作流。',
+      output: '发布包装包 + 3 条成品视频 + 工作流手册',
+      deliverables: ['标题 / 封面 / 发布文案', '3 条完整成品视频', '工作流手册'],
+      chapters: ['chapter-6-packaging', 'chapter-7-workflow']
+    }
+  ],
+  estimatedDuration: '7 章 / 30 个节点',
+  freeStepCount: 6,
+  chapters: [
+    {
+      id: 'chapter-1-positioning',
+      title: 'Chapter 1：定位账号与内容方向',
+      description: '先解决“做什么、给谁看、为什么值得做”，避免零基础用户一上来就盲目剪视频。',
+      estimatedTime: '25 分钟',
+      chapterOutcome: '完成一份账号定位表：账号名称、内容方向、目标观众、内容模型。',
+      readings: [
+        makeReading('如何找到短视频赛道', 'article', '从兴趣、需求和供给三个角度判断内容方向是否值得做。'),
+        makeReading('短视频内容结构', 'guide', '理解 Hook - Content - Payoff 结构。')
+      ],
+      mapNodes: [
+        makeNode({
+          type: 'intro',
+          title: '为什么先定方向再开始剪',
+          objective: '理解零基础用户最容易踩的第一个坑：没有方向就开始做内容。',
+          shortContent: '先不要碰软件，而是先弄清楚账号为什么存在、做给谁看、要带来什么价值。',
+          estimatedMinutes: 4,
+          exercise: makeExercise('记录学习起点', ['写下你想做短视频的原因。', '写下你现在最想解决的剪辑问题。'], '一份学习起点记录', ['能说清楚你为什么想学 AI 视频剪辑']),
+          aiHelp: [makeAiHelp('我不知道自己学这个最后能做什么', 'AI 可以先帮你把整条学习路径翻译成零基础能理解的工作成果。', '请用零基础能听懂的话告诉我：学完 AI 视频剪辑后，我能独立完成哪些具体工作？', '先想清楚终点，再开始行动。')],
+          unlockCondition: '默认解锁',
+          reward: { title: '开始节点完成', description: '你已经知道这条技能路径最终会带你做出什么。' },
+          checkpoint: makeCheckpoint('理解学习目标', '写下你的学习起点和目标', '越具体，后面越容易坚持')
+        }),
+        makeNode({
+          type: 'concept',
+          title: '看懂内容赛道和目标受众',
+          objective: '理解赛道、受众、内容模型三者如何决定账号方向。',
+          shortContent: '常见赛道包括知识类、娱乐类、剧情类、解说类、带货类。你不需要一开始做很宽，而是找到一个可持续的小切口。',
+          estimatedMinutes: 6,
+          exercise: makeExercise('圈定你的赛道', ['从知识类、娱乐类、剧情类、解说类、带货类中选出你最接近的 2 个赛道。', '为每个赛道写出目标观众是谁。'], '候选赛道和目标观众清单', ['每个赛道都写清楚“谁会看”']),
+          quiz: makeQuiz('为什么一开始不建议把内容方向做得太宽？', ['因为内容越多越难剪', '因为太宽会导致目标观众不清晰', '因为平台不允许做宽内容'], '因为太宽会导致目标观众不清晰', '零基础做内容最怕什么都想做，结果没有明确受众，内容很难积累。'),
+          aiHelp: [makeAiHelp('我完全不知道该选哪个赛道', 'AI 可以根据你的兴趣、时间、技能和设备，先给你 3 个更合适的方向。', '我想做一个短视频账号。我的兴趣是：___；我每天能投入的时间是：___；我现在的技能是：___；我能用的设备是：___。请帮我分析适合我的 3 个短视频赛道，并给出优缺点。', '先选一个能持续更新的小方向，不要一开始做大而全。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '赛道认知建立', description: '你已经知道账号方向不是凭感觉，而是由赛道和受众共同决定。' },
+          checkpoint: makeCheckpoint('完成赛道选择', '写出 2 个候选赛道和对应目标观众', '至少有一个候选方向是你愿意连续做 10 条内容的')
+        }),
+        makeNode({
+          type: 'guided practice',
+          title: '用 AI 帮你做赛道分析',
+          objective: '把“兴趣”变成可执行的赛道方向。',
+          shortContent: '零基础用户最容易卡在“我什么都想做”。这一节要用 AI 帮你筛出最适合开始的 3 个方向。',
+          estimatedMinutes: 7,
+          exercise: makeExercise('生成 3 个适合你的短视频赛道', ['把你的兴趣、时间、技能、设备输入给 AI。', '让 AI 输出 3 个适合做的赛道，并分析优缺点。', '从中选出一个你最想先做的方向。'], '3 个赛道候选 + 1 个主方向', ['输出里包含赛道名称、优点、缺点、适配原因']),
+          aiHelp: [
+            makeAiHelp('我不知道怎么把自己的情况说清楚', 'AI 可以先帮你整理一版“我的情况说明”，再开始分析赛道。', '请帮我把下面这些零散信息整理成一个清晰的账号起点介绍：兴趣___；时间___；技能___；设备___。', '先把输入讲清楚，AI 给出的建议会更准确。'),
+            makeAiHelp('AI 给的赛道太泛了', '可以继续追问，让 AI 缩窄到更具体、更能执行的小切口。', '请把上面的 3 个赛道都缩窄成更适合零基础新账号起步的小方向，并给我每个方向的第一条视频建议。', '不要接受太泛的答案，继续追问到能马上开做。')
           ],
-          guidedBuild: [
-            '给主播区写一个 speaking-glow 动画类。',
-            '顶部状态栏显示 Idle / Speaking。',
-            '在 utterance.onstart 里开启动画并切到 Speaking。',
-            '在 onend 和 onerror 里恢复 Idle。'
-          ],
-          checkpoint: [
-            '发出声音的瞬间头像会发光吗？声音停止的瞬间光会消失吗？'
-          ],
-          deliverable: '完成基于语音底层事件驱动的音画同步。',
-          quiz: {
-            question: '监听语音合成开始和结束，从而同步控制 UI 动画与状态栏，最关键的做法是什么？',
-            options: ['写两个 setTimeout', '监听 utterance 的 onstart / onend', '每隔 1 秒轮询一次'],
-            answer: '监听 utterance 的 onstart / onend',
-            explanation: '可靠的同步来自语音事件本身，而不是猜测多久说完。'
-          },
-          promptTemplate: [
-            '请在现有 speak(text) 函数基础上，补齐第4关视觉同步：给主播头像区增加说话高亮的 CSS 动画类。必须使用 utterance.onstart 触发高亮状态，使用 utterance.onend 和 onerror 恢复安静状态。',
-            '绝对禁止使用 setTimeout 假装同步。不涉及 WebSocket。'
-          ],
-          fallbackPrompt: [
-            '请修复第4关：必须基于 utterance.onstart / onend / onerror 做 UI 同步，严禁猜测时长。'
-          ],
-          repairPrompt: [
-            '不要改动 TTS 主逻辑，只在现有 utterance 上补上 onstart / onend / onerror，同步主播区 classList 和顶部状态栏文字。不要接 WebSocket。'
-          ],
-          rescueScaffold: `
-const statusText = document.getElementById('statusText');
-const avatarPanel = document.getElementById('avatarPanel');
-
-function bindSpeechState(utterance) {
-  utterance.onstart = () => {
-    statusText.textContent = 'Speaking';
-    avatarPanel.classList.add('speaking-glow');
-  };
-
-  const restore = () => {
-    statusText.textContent = 'Idle';
-    avatarPanel.classList.remove('speaking-glow');
-  };
-
-  utterance.onend = restore;
-  utterance.onerror = restore;
-}
-`,
-          validation: makeValidation({
-            passMessage: '主播现在已经会“说话时进入状态”，下一步可以接实时互动。',
-            failTitle: '这一关必须用语音事件驱动同步，不能用 setTimeout 假装结束。',
-            rescueAfter: 2,
-            mustIncludeRules: [
-              includeRule('onstart', 'scriptOnly', '还没有监听开始发声'),
-              includeRule('onend', 'scriptOnly', '还没有监听结束发声'),
-              includeRule('classList', 'scriptOnly', '还没有切换主播区状态类')
-            ],
-            forbiddenRules: [
-              forbidRule('WebSocket', 'scriptOnly', '这一关还不能接实时互动'),
-              forbidRule('pendingQueue', 'scriptOnly', '这一关还没到队列层')
-            ]
-          }),
-          ai_constraint: '严格要求使用语音事件钩子来控制 DOM 样式类，不改动大模型请求逻辑。'
-        },
-        {
-          title: '第五章：真实直播流架构揭秘——WebSocket与弹幕队列',
-          content: ebookStyle + `
-          <div class="scroll-hint">
-            <span>👇 这是决定你的产品能不能拿出去商用的核心关卡</span>
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
-          </div>
-          <div class="ebook-container">
-            <div class="ebook-page">
-              <span class="page-num">01</span>
-              <div class="ebook-content">
-                <div class="action-box">
-                    <h4 class="text-blue-400 font-bold mb-3 flex items-center gap-2">📡 现实架构：前端怎么拿到直播间的弹幕？</h4>
-                    <p class="text-zinc-300 text-sm mb-2">B站、抖音有反爬虫机制，前端<b>绝对不能直接连接</b>大厂弹幕服务器！</p>
-                    <ul class="guide-list">
-                        <li><b>步骤1：</b> 用电脑运行开源的“弹幕监听工具”抓包。</li>
-                        <li><b>步骤2 (中转)：</b> 该工具在本地启动 WebSocket 服务（如 <code>ws://127.0.0.1:8080</code>）。</li>
-                        <li><b>步骤3：</b> 你这个网页连上本地中转，接收干净数据。</li>
-                    </ul>
-                    <p class="text-zinc-400 text-sm mt-3 italic">为了快速测试，我们提供了一个公共 Echo 墙 <code>wss://echo.websocket.events</code>。你在网页连上它发消息，它会原样弹回，完美模拟有观众发弹幕的场景！</p>
-                </div>
-                <h4 class="text-xl font-black text-white mb-3 flex items-center gap-2"><span class="text-indigo-400">🧹</span> 排队 (FIFO) 是防崩命门</h4>
-                <p class="text-zinc-400 text-sm leading-relaxed mb-3">如果 1 秒进 20 条弹幕，并发请求大模型会被限流，TTS 也会电音。收到消息进 <code>pendingQueue</code>，上一条彻底结束再 <code>shift()</code> 下一条。</p>
-              </div>
-            </div>
-          </div>`,
-          readings: [
-            {
-              title: 'MDN 官方：The WebSocket API',
-              url: 'https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API',
-              note: '理解双向实时通信。'
-            }
-          ],
-          guidedBuild: [
-            '在【配置面板 UI】中，新增 WebSocket 地址输入框（默认 wss://echo.websocket.events）。',
-            '写代码连接该 WS，在 onmessage 中接收并清洗文本。',
-            '将文本 push 到 pendingQueue 数组中。',
-            '实现 processQueue()：如果处理中则 return；否则 shift 出第一条交给 AI。'
-          ],
-          checkpoint: [
-            '设置面板里是否有 WebSocket 输入框？',
-            '连上测试服后快速发送5条，主播是否会排队播报，不串音？'
-          ],
-          deliverable: '完成防并发的弹幕队列与 WS 接入模块。',
-          quiz: {
-            question: '为什么收到实时消息后，不能每来一条就立刻让模型回复并同时播报？',
-            options: ['因为 WebSocket 太慢', '因为并发会让模型、消息流和语音播放互相打架，所以要排队处理', '因为浏览器不支持多条消息'],
-            answer: '因为并发会让模型、消息流和语音播放互相打架，所以要排队处理',
-            explanation: '队列不是可选优化，而是互动主播稳定运行的核心。'
-          },
-          promptTemplate: [
-            '请在现有页面基础上，只补第5关：在配置面板中增加 WebSocket 地址输入框（默认填入 wss://echo.websocket.events），提供连接/断开按钮。',
-            '收到 WS 消息后先做文本清洗，再 push 到一个 FIFO 队列 pendingQueue。',
-            '请**务必直接使用**以下异步队列骨架来处理消息，只需填补 TODO：\n\\`\\`\\`javascript\nlet pendingQueue = [];\nlet isProcessing = false;\nasync function processQueue() {\n  if(isProcessing || pendingQueue.length === 0) return;\n  isProcessing = true;\n  // TODO 1: 使用 shift() 取出 pendingQueue 第一条消息\n  // TODO 2: 将该消息发给大模型接口，等待打字机流式输出与 speak() 语音播报彻底完成\n  // TODO 3: 彻底完成后将 isProcessing 设为 false，并再次调用 processQueue() 处理下一条\n}\n\\`\\`\\`'
-          ],
-          fallbackPrompt: [
-            '请修复：必须在设置面板提供 WS URL 输入框。必须严格使用 `isProcessing` 锁和 `processQueue` 框架确保队列处理防并发死锁。'
-          ],
-          repairPrompt: [
-            '不要改动外部骨架，在设置区增加 WebSocket 输入框，并补全 pendingQueue 排队逻辑和 processQueue，确保同一时间只处理一条消息。'
-          ],
-          rescueScaffold: `
-let pendingQueue = [];
-let isProcessing = false;
-
-function enqueueMessage(text) {
-  pendingQueue.push(text);
-  processQueue();
-}
-
-async function processQueue() {
-  if (isProcessing || pendingQueue.length === 0) return;
-  isProcessing = true;
-
-  const text = pendingQueue.shift();
-
-  try {
-    await handleIncomingMessage(text);
-  } finally {
-    isProcessing = false;
-    processQueue();
-  }
-}
-`,
-          validation: makeValidation({
-            passMessage: '队列层已经稳定，最后只差 OBS 挂载和交付收口。',
-            failTitle: '这一关必须体现“接收 → 入队 → 顺序处理”，不要并发乱跑。',
-            rescueAfter: 2,
-            mustIncludeRules: [
-              includeRule('WebSocket', 'scriptOnly', '还没有建立实时连接'),
-              includeRule('wss://echo.websocket.events', 'global', '还没有配置公共测试服'),
-              includeRule('pendingQueue', 'scriptOnly', '还没有显式的消息队列'),
-              includeRule('processQueue', 'scriptOnly', '还没有顺序处理函数'),
-              includeRule('shift', 'scriptOnly', '还没有从队头取消息处理')
-            ],
-            forbiddenRules: [
-              forbidRule('#00FF00', 'global', '这一关还没到绿幕交付层'),
-              forbidRule('OBS', 'visibleDom', '这一关先别做 OBS 收口')
-            ]
-          }),
-          ai_constraint: '这一关是抗压核心。强制要求页面可配 WS 地址，强制实现单线程 FIFO 异步锁队列。绝不能大模型并发请求。'
-        },
-        {
-          title: '第六章：上线交付——绿幕抠像与 OBS 挂载指南',
-          content: ebookStyle + `
-          <div class="scroll-hint">
-            <span>👇 把代码变成真正可以接单上线的生产力工具</span>
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
-          </div>
-          <div class="ebook-container">
-            <div class="ebook-page">
-              <span class="page-num">01</span>
-              <div class="ebook-content">
-                <div class="action-box">
-                    <h4 class="text-green-500 font-bold mb-3 flex items-center gap-2">🟩 实战交付：怎么把网页变成直播间图层？</h4>
-                    <p class="text-zinc-300 text-sm mb-2">真正的游戏主播需要把你的主播“叠”在他们的游戏画面上，背景必须透明。</p>
-                    <ul class="guide-list">
-                        <li><b>网页端：</b> 加一个开关，点击后网页变成极其刺眼的 <b>纯绿色 (#00FF00)</b>。</li>
-                        <li><b>OBS 挂载：</b> OBS 添加来源 -> <b>浏览器 (Browser Source)</b>，填入网页地址。</li>
-                        <li><b>交互设置：</b> 右键来源选择 <b>【交互 (Interact)】</b>，此时会弹窗口，你可以在里面填入 API Key 和 WS 连上！</li>
-                        <li><b>魔法抠像：</b> 右键来源 -> 滤镜 -> 效果滤镜加 <b>色度键 (Chroma Key)</b>，默认绿幕消失，虚拟主播完美融入！</li>
-                    </ul>
-                </div>
-              </div>
-            </div>
-          </div>`,
-          readings: [
-            {
-              title: 'OBS 官方：Browser Source 交互',
-              url: 'https://obsproject.com/kb/browser-source',
-              note: '极其重要：了解如何在 OBS 里交互网页表单（如输入 API Key）。'
-            }
-          ],
-          guidedBuild: [
-            '为页面增加一个显眼的【绿幕模式】开关。',
-            '开启时，将根背景色强制设为 #00FF00，并隐藏配置面板。',
-            '在页面显眼处，输出一份给用户的简短 OBS 挂载提示文本。'
-          ],
-          checkpoint: [
-            '一键切绿幕是否好用？',
-            '填写配置 -> 挂 OBS -> 交互填写 -> 抠像，全流程是否畅通？'
-          ],
-          deliverable: '完成支持绿幕抠像的商业级可交付版本。',
-          quiz: {
-            question: '在 OBS 中，想把网页作为一个图层加入场景，最合适添加的源是什么？',
-            options: ['图像源', '浏览器源 (Browser Source)', '视频捕捉设备'],
-            answer: '浏览器源 (Browser Source)',
-            explanation: '最自然的接入方式就是 Browser Source。'
-          },
-          promptTemplate: [
-            '请在现有页面基础上做最终交付版，不要推翻前面 5 关积累的核心能力。要求：1）增加醒目的 普通模式 / 绿幕模式 切换按钮；2）切绿幕时，网页根背景变为纯绿色 #00FF00，并隐藏配置面板，保证画面纯净；3）页面内生成一份供小白用户阅读的 OBS 浏览器源 (Browser Source) 挂载与右键【交互】填配置的短教程文本；',
-            '请输出最终全量 HTML，目标是直接给真正的游戏主播实战带货用。'
-          ],
-          fallbackPrompt: [
-            '请修复：只需要补齐绿幕模式切换逻辑 (#00FF00) 和说明文本，切记保留前面的 API 存储、TTS 和队列核心代码。'
-          ],
-          repairPrompt: [
-            '保持现有功能不变，只补交付层：普通 / 绿幕模式切换、#00FF00 根背景和 OBS 交互操作说明清单。'
-          ],
-          rescueScaffold: `
-const appRoot = document.getElementById('appRoot');
-const modeToggle = document.getElementById('modeToggle');
-
-modeToggle?.addEventListener('click', () => {
-  const chroma = appRoot.dataset.mode === 'chroma';
-  appRoot.dataset.mode = chroma ? 'normal' : 'chroma';
-  appRoot.style.background = chroma ? '' : '#00FF00';
-});
-`,
-          validation: makeValidation({
-            passMessage: '虚拟主播已经具备可交付形态，可以部署后挂入 OBS 使用。',
-            failTitle: '最后一关的目标是交付收口：普通/绿幕模式、OBS 检查清单。',
-            rescueAfter: 2,
-            mustIncludeRules: [
-              includeRule('#00FF00', 'global', '绿幕模式的纯绿色背景还没出现'),
-              includeRule('OBS', 'global', '还没有交付检查清单'),
-              includeRule('localStorage', 'scriptOnly', '前面写的本地存密码不能丢'),
-              includeRule('fetch(', 'scriptOnly', '大模型请求逻辑不能丢')
-            ],
-            forbiddenRules: []
-          }),
-          ai_constraint: '最终关交付收口。绝对禁止删减前5关辛苦写的密钥存储、大模型请求和队列逻辑，重点完成绿幕兼容。'
-        }
+          unlockCondition: '完成上一节点',
+          reward: { title: '方向初选完成', description: '你已经有了 1 个可开始的账号主方向。' },
+          checkpoint: makeCheckpoint('拿到 3 个赛道分析结果', '输出中必须有优缺点和适配原因', '如果结果太泛，继续让 AI 缩窄方向')
+        }),
+        makeNode({
+          type: 'project task',
+          title: '提交你的账号定位表',
+          objective: '产出本章第一个真正可复用的成果。',
+          shortContent: '把前面的信息整理成一份清晰的账号定位表，后面所有选题和脚本都会基于它继续往下走。',
+          estimatedMinutes: 5,
+          exercise: makeExercise('完成账号定位表', ['写出账号名称。', '写出内容方向。', '写出目标观众。', '写出内容模型：Hook - Content - Payoff。'], '账号定位表', ['包含账号名称、内容方向、目标观众、内容模型']),
+          aiHelp: [makeAiHelp('我写出来的定位很空', 'AI 可以把抽象定位改成更像真实账号简介的版本。', '请把这份账号定位表改得更具体、更像一个真实能运营的短视频账号，并指出哪里太空泛：___', '如果一句话适用于任何账号，它就还不够具体。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '账号定位表完成', description: '你拿到了后续整条路径都会反复使用的第一份成果。' },
+          checkpoint: makeCheckpoint('本章成果完成', '提交完整账号定位表', '定位表越清楚，后续选题越快')
+        }),
+        makeNode({
+          type: 'checkpoint',
+          title: 'Chapter 1 通关确认',
+          objective: '确认你已经知道该做什么内容、做给谁看，以及为什么要这么做。',
+          shortContent: '只要这一节通过，下一章的爆款选题路径就会解锁。',
+          estimatedMinutes: 3,
+          exercise: makeExercise('确认本章学习成果', ['复述你的账号定位。', '说清楚你的目标观众。', '说明为什么你没有把方向做得太宽。'], 'Chapter 1 通关说明', ['能清楚复述自己的账号定位']),
+          quiz: makeQuiz('短视频内容结构 Hook - Content - Payoff 中，Hook 的作用是什么？', ['开头吸引注意力', '中间补充信息', '最后做总结'], '开头吸引注意力', '短视频前几秒决定别人会不会继续看，所以 Hook 是第一抓手。'),
+          aiHelp: [makeAiHelp('我还是不确定自己的方向对不对', 'AI 可以从竞争度、播放量、更新频率三个角度，帮你做最后一轮校正。', '请根据竞争度、播放量、更新频率，帮我判断这个账号方向是否值得做：___', '先拿到一个可做的方向，比一开始就追求最完美更重要。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: 'Chapter 1 已通关', description: '下一章将开始搭建你的爆款选题库。' },
+          checkpoint: makeCheckpoint('通过 Chapter 1', '账号定位表完成且小测通过', '你已经可以进入选题阶段')
+        })
       ]
+    },
+    {
+      id: 'chapter-2-topics',
+      title: 'Chapter 2：AI 快速找爆款选题',
+      description: '把账号方向变成能持续更新的选题库，建立“今天拍什么”的稳定来源。',
+      estimatedTime: '28 分钟',
+      chapterOutcome: '完成一个至少 20 个可用选题的选题库。',
+      readings: [
+        makeReading('短视频爆款标题分析', 'article', '理解痛点、结果、对比和好奇心如何组合成选题吸引力。'),
+        makeReading('MrBeast 内容策略', 'case study', '理解如何从用户注意力角度设计内容主题。')
+      ],
+      mapNodes: [
+        makeNode({
+          type: 'intro',
+          title: '理解什么是好选题',
+          objective: '知道不是“想到什么拍什么”，而是要做可复制、有需求、能连续输出的选题。',
+          shortContent: '好选题的核心通常是“痛点 + 结果”，既让人觉得和自己有关，又能看到具体收益。',
+          estimatedMinutes: 4,
+          exercise: makeExercise('识别好选题', ['写下你最近刷到过的 3 个让你停下来的短视频主题。', '判断它们分别击中了什么痛点和结果。'], '3 个主题拆解', ['每个主题都能拆出痛点和结果']),
+          aiHelp: [makeAiHelp('我分不清什么叫好选题', 'AI 可以把一个普通主题和一个更有传播力的主题做对比讲给你听。', '请对比解释“普通选题”和“更容易传播的短视频选题”有什么区别，并给我 3 组例子。', '如果一个选题没有明确痛点或结果，通常就不够强。')],
+          unlockCondition: '完成上一章 checkpoint',
+          reward: { title: '选题判断标准建立', description: '你开始知道什么样的主题更值得做。' },
+          checkpoint: makeCheckpoint('理解好选题标准', '能说出痛点 + 结果的基本公式', '先会判断，后面生成才有意义')
+        }),
+        makeNode({
+          type: 'concept',
+          title: '掌握爆款选题来源',
+          objective: '学会从平台搜索、评论区、热点和 AI 生成四个渠道找选题。',
+          shortContent: '零基础最常见的问题不是没有工具，而是不知道题从哪来。你要建立自己的选题来源系统。',
+          estimatedMinutes: 5,
+          exercise: makeExercise('建立选题来源清单', ['分别写下平台搜索、评论区、热点、AI 生成这四个来源你准备怎么用。'], '选题来源清单', ['清单里至少写出 4 个来源和各自用途']),
+          quiz: makeQuiz('下面哪个条件最能帮助选题持续更新？', ['一次只能拍一条', '选题可复制且可连续', '全都靠热点'], '选题可复制且可连续', '可复制、可连续、有需求，才能真正撑起稳定更新。'),
+          aiHelp: [makeAiHelp('我只会刷平台，不会系统找题', 'AI 可以帮你把“刷到的线索”整理成可延展的主题池。', '下面是我最近刷到的 10 个短视频方向，请帮我整理成可以持续更新的 3 个选题方向：___', '先建立主题池，再细分成具体选题。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '选题来源清单完成', description: '你已经知道今天的题可以从哪里来。' },
+          checkpoint: makeCheckpoint('列出 4 类来源', '写出每类来源怎么找题', '不要只依赖一个来源')
+        }),
+        makeNode({
+          type: 'guided practice',
+          title: '用 AI 生成 50 个选题',
+          objective: '学会一次性让 AI 帮你建立初始选题库。',
+          shortContent: '这一节要先生成大量候选，再筛选，而不是一开始就纠结完美题目。',
+          estimatedMinutes: 7,
+          exercise: makeExercise('生成第一版选题库', ['把你的账号方向输入给 AI。', '让 AI 一次生成 50 个短视频选题。', '要求主题吸引人、适合短视频、可连续扩展。'], '50 个候选选题', ['输出数量足够', '主题和账号方向一致', '每个选题足够具体']),
+          aiHelp: [makeAiHelp('AI 生成的选题太普通', '你可以继续追问，让 AI 按痛点、人群、结果重新洗一轮。', '请把这 50 个选题改得更像短视频爆款题，要求每个题都体现痛点 + 结果，并适合零基础观众：___', '不要满足于第一版结果，第二轮优化通常会更好。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '初始选题库完成', description: '你已经拥有一批可以继续筛选的候选题目。' },
+          checkpoint: makeCheckpoint('生成 50 个选题', '至少拿到 30 个可用候选题', '数量先到位，再做筛选')
+        }),
+        makeNode({
+          type: 'project task',
+          title: '筛出最值得先拍的 10 个题',
+          objective: '把大量候选选题压缩成真正能启动的内容列表。',
+          shortContent: '不是所有题都值得先做。这一节要选出最适合你当前阶段、最容易先产生成果的 10 个。',
+          estimatedMinutes: 6,
+          exercise: makeExercise('筛选优先级', ['从 50 个选题里选出最值得先拍的 10 个。', '为每个题标注“为什么值得先做”。'], '10 个优先选题', ['每个题都说明原因', '理由和账号方向有关']),
+          aiHelp: [makeAiHelp('我不知道哪些题更容易爆', 'AI 可以从需求强度、可复制性、开头吸引力三个角度给你做排序。', '请帮我从下面这些选题里筛出 10 个最可能先出结果的，并说明排序理由：___', '先做最容易验证需求的题，再慢慢扩展难题。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '优先选题完成', description: '你现在已经有了真正能开拍的题单。' },
+          checkpoint: makeCheckpoint('筛出前 10 个题', '每个选题都写明优先原因', '优先做你最能马上产出的题')
+        }),
+        makeNode({
+          type: 'checkpoint',
+          title: 'Chapter 2 通关确认',
+          objective: '确认你已经能搭建选题库，而不是每次临时想题。',
+          shortContent: '通过这一步，后面脚本章节就会直接以你选出的题为输入继续推进。',
+          estimatedMinutes: 4,
+          exercise: makeExercise('提交你的选题库', ['整理至少 20 个可用选题。', '圈出最想先写脚本的 3 个。'], '可执行选题库', ['至少 20 个题', '有 3 个优先题']),
+          quiz: makeQuiz('为什么选题要可连续，而不是只追一个热点？', ['因为热点不好看', '因为可连续的主题才适合长期做账号', '因为平台不让追热点'], '因为可连续的主题才适合长期做账号', '一个能持续产出的选题方向，才能支撑账号长期增长。'),
+          aiHelp: [makeAiHelp('我还是觉得题不够强', 'AI 可以基于你的账号定位，再补一轮“更贴近用户痛点”的选题。', '请根据我的账号定位，继续给我 20 个更贴近用户真实需求的短视频题目：___', '选题库不是一次性完成的，后面会不断迭代。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: 'Chapter 2 已通关', description: '下一章开始写真正可拍的短视频脚本。' },
+          checkpoint: makeCheckpoint('通过 Chapter 2', '选题库完成且小测通过', '你已经拥有脚本阶段的稳定输入')
+        })
+      ]
+    },
+    {
+      id: 'chapter-3-script',
+      title: 'Chapter 3：AI 生成短视频脚本',
+      description: '让 AI 帮你把选题变成完整脚本，学会写 Hook、内容主体和结尾行动。',
+      estimatedTime: '26 分钟',
+      chapterOutcome: '完成 3 个短视频完整脚本。',
+      readings: [
+        makeReading('短视频脚本结构', 'guide', '拆解 Hook、内容、结尾 CTA。'),
+        makeReading('Storytelling Basics', 'article', '用故事和信息结构提高观看完整度。')
+      ],
+      mapNodes: [
+        makeNode({
+          type: 'intro',
+          title: '理解脚本为什么决定视频成片效率',
+          objective: '知道脚本不是可有可无，它决定后面的配音、字幕、分镜和粗剪是否顺。',
+          shortContent: '很多人剪不出来，不是不会点软件，而是前面脚本没想清楚。脚本清晰，后面每一步都会轻松很多。',
+          estimatedMinutes: 4,
+          exercise: makeExercise('写下你最想先写的选题', ['从上一章的 3 个优先题里，选出最想先写脚本的一个。'], '首个脚本选题', ['明确写出一个要写脚本的题']),
+          aiHelp: [makeAiHelp('我不知道脚本和选题是什么关系', 'AI 可以把一个选题拆成“脚本的每一段该讲什么”。', '请把这个短视频选题拆成脚本框架，告诉我开头、中间、结尾分别应该讲什么：___', '把选题转成结构，是写脚本的第一步。')],
+          unlockCondition: '完成 Chapter 2',
+          reward: { title: '脚本写作开始', description: '你已经为脚本阶段选定了第一个主题。' },
+          checkpoint: makeCheckpoint('确认脚本输入', '选出一个具体题目', '不要同时写多个题，先完成一个')
+        }),
+        makeNode({
+          type: 'concept',
+          title: '掌握 Hook - Content - CTA 结构',
+          objective: '理解短视频脚本的基础模板。',
+          shortContent: 'Hook 用来抓注意力，Content 交付核心信息，CTA 告诉观众下一步该做什么。',
+          estimatedMinutes: 5,
+          exercise: makeExercise('拆 3 个脚本结构', ['把你平时刷到的 3 条短视频，分别拆成 Hook、Content、CTA。'], '脚本结构拆解', ['每条都包含 Hook、Content、CTA']),
+          quiz: makeQuiz('为什么视频前 3 秒很重要？', ['因为这时候字幕最大', '因为决定用户会不会继续看', '因为平台只看前 3 秒'], '因为决定用户会不会继续看', '前 3 秒的开头抓不住注意力，后面的好内容往往没人看到。'),
+          aiHelp: [makeAiHelp('我写不出吸引人的开头', 'AI 可以先给你 10 个不同风格的 Hook，再让你挑最适合的。', '请围绕这个选题给我 10 个短视频 Hook，要求口语化、开头就能抓住注意力：___', '先多生成几个版本，再挑最顺口的。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '脚本模板掌握', description: '你已经知道一个完整脚本至少要包含哪些部分。' },
+          checkpoint: makeCheckpoint('理解脚本结构', '能说出 Hook、Content、CTA 的作用', '结构比文采更重要')
+        }),
+        makeNode({
+          type: 'guided practice',
+          title: '让 AI 生成第一个完整脚本',
+          objective: '学会用清晰提示词让 AI 写出 30 秒脚本。',
+          shortContent: '这一节不是追求完美，而是先写出可用的第一版。',
+          estimatedMinutes: 7,
+          exercise: makeExercise('生成 1 个脚本初稿', ['输入选题。', '要求 AI 按 Hook、内容、结尾结构输出 30 秒脚本。', '保存第一版脚本。'], '1 个完整脚本初稿', ['脚本包含 Hook、主体、结尾', '长度适合 30 秒']),
+          aiHelp: [makeAiHelp('AI 写出来的脚本太像文章', '你可以要求它改成更像口播、更短句、更有节奏感的版本。', '请把这个脚本改成更像短视频口播的版本，要求短句、口语化、适合 30 秒以内：___', '短视频脚本不是文章，越能直接说出来越好。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '脚本初稿完成', description: '你已经拿到了可以继续优化的第一版脚本。' },
+          checkpoint: makeCheckpoint('生成脚本初稿', '脚本必须有完整结构', '先有初稿，再做优化')
+        }),
+        makeNode({
+          type: 'project task',
+          title: '优化成 3 个可拍脚本',
+          objective: '把脚本写作从“一次写一个”升级成稳定产出。',
+          shortContent: '商业技能不是偶尔做出来，而是能稳定连续产出。这一节要完成 3 个脚本。',
+          estimatedMinutes: 6,
+          exercise: makeExercise('完成 3 个脚本', ['从选题库里选 3 个题。', '让 AI 分别生成 3 个脚本。', '优化每个脚本的 Hook 和结尾。'], '3 个完整脚本', ['每个脚本都能直接拿去配音和剪辑']),
+          aiHelp: [makeAiHelp('我的脚本太平，没有吸引力', 'AI 可以帮你改得更有冲突、更有结果感，适合短视频开头。', '请帮我把这个脚本改得更吸引人，尤其强化开头 3 秒和结尾行动：___', '先强化开头和结尾，中间内容再慢慢优化。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '脚本批量产出完成', description: '你已经有了后面配音和分镜要用的 3 个脚本。' },
+          checkpoint: makeCheckpoint('提交 3 个脚本', '至少完成 3 个结构完整脚本', '后面所有制作步骤都以这 3 个脚本为基础')
+        }),
+        makeNode({
+          type: 'checkpoint',
+          title: 'Chapter 3 通关确认',
+          objective: '确认你已经能把选题变成可执行脚本。',
+          shortContent: '通过这一关后，下一章会直接进入口播与字幕的生产。',
+          estimatedMinutes: 4,
+          exercise: makeExercise('提交脚本成果', ['选择你最满意的 1 个脚本。', '说明它的 Hook、核心信息、CTA 分别是什么。'], '脚本说明卡', ['能解释脚本结构']),
+          quiz: makeQuiz('下面哪一项最符合短视频脚本的正确写法？', ['长段落、像文章一样展开', '先写 Hook，再讲核心信息，最后给行动', '想到什么写什么'], '先写 Hook，再讲核心信息，最后给行动', '零基础用户最稳的方式就是按固定结构写，容易拍、也容易优化。'),
+          aiHelp: [makeAiHelp('我不确定脚本是否真的够好', 'AI 可以从“吸引力、清晰度、口播感、行动感”四个维度给你打分。', '请从吸引力、清晰度、口播感和行动感四个维度评估这个脚本，并指出最该优化的一点：___', '每次只改一个最影响结果的点。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: 'Chapter 3 已通关', description: '下一章开始生成声音和字幕。' },
+          checkpoint: makeCheckpoint('通过 Chapter 3', '脚本成果完成且小测通过', '你已经拥有后续制作的核心文本输入')
+        })
+      ]
+    },
+    {
+      id: 'chapter-4-voice-subtitles',
+      title: 'Chapter 4：AI 生成口播和字幕',
+      description: '把脚本变成能真正进入成片流程的声音与字幕。',
+      estimatedTime: '22 分钟',
+      chapterOutcome: '完成 1 条音频 + 字幕样稿。',
+      readings: [
+        makeReading('TTS 基础', 'guide', '理解 AI 配音的自然度、语速和情绪控制。'),
+        makeReading('自动字幕的常见问题', 'article', '知道字幕如何更清晰、更适合短视频观看。')
+      ],
+      mapNodes: [
+        makeNode({
+          type: 'intro',
+          title: '理解 TTS 和自动字幕能解决什么问题',
+          objective: '知道为什么这一步能大幅降低零基础做视频的门槛。',
+          shortContent: '有了 AI 配音和自动字幕，哪怕你不擅长口播，也能先做出完整成片流程。',
+          estimatedMinutes: 3,
+          exercise: makeExercise('确认你要处理的脚本', ['从 3 个脚本里选出 1 个要先做配音和字幕。'], '待处理脚本', ['明确本章使用的脚本']),
+          aiHelp: [makeAiHelp('我不知道该用哪种声音', 'AI 可以根据你的内容类型推荐更合适的音色和语气。', '我的内容方向是：___。请帮我推荐更适合的 AI 配音风格、语速和语气。', '先选一个最自然、最不出戏的声音。')],
+          unlockCondition: '完成 Chapter 3',
+          reward: { title: '配音阶段开始', description: '你已经选择了本章要处理的脚本。' },
+          checkpoint: makeCheckpoint('确认配音脚本', '明确本章要配音的 1 个脚本', '一次只做一条，更容易跑通流程')
+        }),
+        makeNode({
+          type: 'guided practice',
+          title: '生成自然口播',
+          objective: '用 AI 把脚本变成自然可用的口播音频。',
+          shortContent: '不是每个脚本都适合直接配音，先做一轮“口播化”处理会更自然。',
+          estimatedMinutes: 6,
+          exercise: makeExercise('生成配音稿和音频', ['把脚本改成更适合说出来的版本。', '用 AI TTS 工具生成音频。', '记录你选用的声音和语速。'], '一份口播稿 + 一条音频', ['配音语气自然', '句子长度适合口播']),
+          aiHelp: [makeAiHelp('口播听起来太机械', 'AI 可以先把脚本改得更口语化，再让你重新生成音频。', '请把这个脚本改成更适合自然口播的版本，要求短句、停顿自然、少书面语：___', '先改脚本，再调音色，不要只怪声音。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '口播样稿完成', description: '你已经拿到了可继续做字幕的声音素材。' },
+          checkpoint: makeCheckpoint('完成配音', '生成 1 条可用音频', '能让别人一听就懂内容')
+        }),
+        makeNode({
+          type: 'guided practice',
+          title: '生成清晰字幕',
+          objective: '让字幕不只是“有”，而是适合短视频观看。',
+          shortContent: '自动字幕只是开始，真正可用的字幕通常还需要做长度、断句、重点词优化。',
+          estimatedMinutes: 5,
+          exercise: makeExercise('完成字幕样稿', ['导入音频到剪映或 CapCut。', '生成自动字幕。', '调整断句和重点词。'], '一份可读字幕样稿', ['句子长度适中', '断句自然', '重点词醒目']),
+          quiz: makeQuiz('为什么自动字幕生成后还要再检查？', ['因为工具一定会错', '因为字幕需要适合观看节奏和重点表达', '因为平台要求必须改'], '因为字幕需要适合观看节奏和重点表达', '自动字幕解决的是效率，成片效果仍然取决于你是否做了适当优化。'),
+          aiHelp: [makeAiHelp('我的字幕又长又难看', 'AI 可以帮你把字幕改成更适合短视频阅读的短句版本。', '请把这段口播稿改成更适合短视频字幕显示的版本，要求短句、口语化、重点词前置：___', '字幕不是逐字照搬口播，而是服务观看体验。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '字幕样稿完成', description: '你已经有了本章最核心的成片素材。' },
+          checkpoint: makeCheckpoint('完成字幕优化', '字幕样稿可直接用于粗剪', '重点是看着顺、不费力')
+        }),
+        makeNode({
+          type: 'checkpoint',
+          title: 'Chapter 4 通关确认',
+          objective: '确认你已经能把脚本变成声音与字幕。',
+          shortContent: '下一章会把这些素材推进到镜头和粗剪流程。',
+          estimatedMinutes: 4,
+          exercise: makeExercise('提交音频与字幕成果', ['提交 1 条音频。', '附上对应字幕样稿。', '说明你做了哪些优化。'], '音频 + 字幕成果', ['成果可以直接进入粗剪阶段']),
+          quiz: makeQuiz('TTS 的核心作用是什么？', ['帮你自动剪镜头', '帮你把脚本快速变成可用语音', '帮你自动发视频'], '帮你把脚本快速变成可用语音', 'TTS 不是替代全部创作，而是把文字快速推进成声音素材。'),
+          aiHelp: [makeAiHelp('我担心自己的配音不自然', 'AI 可以针对你的内容风格，给出更贴合的人设和语气建议。', '请根据我的账号方向和脚本，建议更适合的配音语气、语速和停顿方式：___', '声音要先匹配内容风格，再追求“高级感”。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: 'Chapter 4 已通关', description: '下一章开始进入镜头拆解与粗剪。' },
+          checkpoint: makeCheckpoint('通过 Chapter 4', '完成音频与字幕成果且小测通过', '你已经拥有粗剪所需的核心素材')
+        })
+      ]
+    },
+    {
+      id: 'chapter-5-rough-cut',
+      title: 'Chapter 5：AI 做镜头拆解和粗剪流程',
+      description: '把脚本、音频和字幕推进成镜头规划与粗剪结构。',
+      estimatedTime: '26 分钟',
+      chapterOutcome: '完成 1 份镜头表和 1 条粗剪版本。',
+      readings: [
+        makeReading('镜头语言基础', 'guide', '认识主镜头、B-roll 和节奏切换。'),
+        makeReading('粗剪常见问题', 'article', '理解为什么节奏慢、信息乱会拖垮视频。')
+      ],
+      mapNodes: [
+        makeNode({
+          type: 'concept',
+          title: '理解镜头拆解为什么能让剪辑更快',
+          objective: '明白粗剪并不是边想边剪，而是先有镜头规划。',
+          shortContent: '镜头表会告诉你每一句讲什么、配什么画面、怎么切，比直接上时间线效率高很多。',
+          estimatedMinutes: 4,
+          exercise: makeExercise('认识镜头表结构', ['写下镜头编号、画面说明、字幕重点这 3 个字段。', '理解它们分别在粗剪时负责什么。'], '镜头表结构说明', ['能说明镜头表至少包含哪些列']),
+          aiHelp: [makeAiHelp('我不知道镜头表具体长什么样', 'AI 可以先给你一份适合短视频的镜头表示例。', '请根据短视频剪辑习惯，给我一份简单好用的镜头表模板，字段不要太多，但要适合零基础。', '先用简单表格，不要一开始做复杂制作表。')],
+          unlockCondition: '完成 Chapter 4',
+          reward: { title: '镜头规划认知建立', description: '你已经知道粗剪前应该先准备什么。' },
+          checkpoint: makeCheckpoint('理解镜头表', '写出镜头表核心字段', '先有结构，再进入软件')
+        }),
+        makeNode({
+          type: 'guided practice',
+          title: '让 AI 生成镜头拆解表',
+          objective: '把脚本逐句转成镜头与画面动作。',
+          shortContent: '这一节要把脚本中的每一句，变成“该拍什么 / 该找什么素材 / 该怎么切”。',
+          estimatedMinutes: 7,
+          exercise: makeExercise('生成镜头表', ['把脚本输入给 AI。', '让 AI 按句生成镜头拆解。', '保留镜头编号、画面动作、字幕重点。'], '1 份镜头拆解表', ['至少包含 5 个镜头', '每句对应一段画面']),
+          aiHelp: [makeAiHelp('我不知道每句该配什么画面', 'AI 可以根据内容类型给出更适合的主镜头和辅助画面建议。', '根据下面这段脚本，请为每一句配一个适合的画面，并说明是主镜头还是 B-roll：___', '如果想不到复杂镜头，先用“人说话 + 辅助画面”最稳。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '镜头表完成', description: '你已经有了进入粗剪的清晰路线图。' },
+          checkpoint: makeCheckpoint('完成镜头表', '镜头表至少 5 行且画面匹配脚本', '镜头要服务信息，不要为了花哨而花哨')
+        }),
+        makeNode({
+          type: 'project task',
+          title: '完成第一版粗剪',
+          objective: '把镜头、音频、字幕放到一起，形成能看的第一版视频。',
+          shortContent: '粗剪阶段不要先抠细节，先把节奏和结构跑通。',
+          estimatedMinutes: 8,
+          exercise: makeExercise('做出粗剪版', ['导入音频、字幕和镜头素材。', '按镜头表完成时间线排列。', '先把结构和节奏走通。'], '1 条粗剪版视频', ['能完整看完', '信息顺序正确', '没有明显拖沓']),
+          aiHelp: [makeAiHelp('视频节奏太慢', 'AI 可以根据脚本和镜头表给你指出最该删掉或压缩的部分。', '这是我的脚本和镜头表，请帮我找出节奏最慢的 3 个地方，并告诉我该怎么剪短：___', '先删重复信息，再处理花字和转场。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '粗剪版完成', description: '你已经有了能继续包装的第一版视频。' },
+          checkpoint: makeCheckpoint('做出粗剪版', '视频能完整播放并保留核心信息', '粗剪重点是结构正确，不是精修')
+        }),
+        makeNode({
+          type: 'checkpoint',
+          title: 'Chapter 5 通关确认',
+          objective: '确认你已经能把文本素材推进成一条粗剪视频。',
+          shortContent: '下一章会开始做点击率相关的包装动作。',
+          estimatedMinutes: 4,
+          exercise: makeExercise('提交粗剪成果', ['提交镜头表。', '提交粗剪版本。', '写下你准备下一章重点优化的地方。'], '镜头表 + 粗剪成果', ['成果可直接进入包装阶段']),
+          quiz: makeQuiz('粗剪阶段最应该优先关注什么？', ['特效够不够炫', '结构和节奏是否顺', '字体够不够花'], '结构和节奏是否顺', '粗剪阶段先把结构走通，后面再做包装和细节优化。'),
+          aiHelp: [makeAiHelp('我总想一边粗剪一边精修', 'AI 可以帮你把粗剪和精修的工作边界分清楚。', '请帮我区分短视频剪辑里“粗剪阶段”和“精修阶段”分别该做什么，避免我一开始就陷入细节。', '先完成第一版，再谈高级感。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: 'Chapter 5 已通关', description: '下一章开始做标题、封面和发布包装。' },
+          checkpoint: makeCheckpoint('通过 Chapter 5', '粗剪成果完成且小测通过', '你已经从“文本”进入“视频成品”阶段')
+        })
+      ]
+    },
+    {
+      id: 'chapter-6-packaging',
+      title: 'Chapter 6：AI 做标题、封面、发布文案',
+      description: '提升点击率和发布完成度，让视频更像一个可真实上线的作品。',
+      estimatedTime: '24 分钟',
+      chapterOutcome: '完成 10 个标题、1 套封面方向和 1 条发布文案。',
+      readings: [
+        makeReading('短视频标题心理学', 'article', '理解数字、问题、对比、结果如何提升点击。'),
+        makeReading('封面信息层级', 'guide', '让封面在手机屏幕上也能迅速看懂。')
+      ],
+      mapNodes: [
+        makeNode({
+          type: 'concept',
+          title: '理解包装为什么影响播放',
+          objective: '知道好内容如果没有好包装，也可能失去点击机会。',
+          shortContent: '标题、封面、发布文案不是附属品，它们决定用户会不会先点进来。',
+          estimatedMinutes: 4,
+          exercise: makeExercise('观察 3 个高点击包装', ['找 3 条和你赛道相近的视频。', '分别记录它们的标题、封面和第一眼吸引点。'], '包装观察记录', ['能说出每条内容的吸引点']),
+          aiHelp: [makeAiHelp('我总觉得包装是玄学', 'AI 可以帮你把“为什么这个标题更容易点开”讲清楚。', '请分析下面 3 个短视频标题分别利用了什么点击心理：___', '看懂规律后，你就不会只凭感觉起标题。')],
+          unlockCondition: '完成 Chapter 5',
+          reward: { title: '包装认知建立', description: '你开始理解点击率来自内容前的第一层吸引。' },
+          checkpoint: makeCheckpoint('理解包装作用', '完成 3 个包装案例观察', '包装决定用户会不会给你第一眼机会')
+        }),
+        makeNode({
+          type: 'guided practice',
+          title: '让 AI 生成 10 个标题',
+          objective: '学会批量生成并筛选更适合短视频的标题。',
+          shortContent: '标题不用一次想一个，先批量生成，再筛出最适合你内容气质的。',
+          estimatedMinutes: 6,
+          exercise: makeExercise('生成标题池', ['把视频核心内容告诉 AI。', '要求生成 10 个爆款标题。', '从中选出最适合的 3 个。'], '10 个标题 + 3 个备选', ['标题足够具体', '适合短视频平台', '能体现痛点或结果']),
+          aiHelp: [makeAiHelp('我写的标题都太普通', 'AI 可以帮你改成更有点击欲望的版本，比如数字、问题、对比、结果式写法。', '请围绕这个视频内容，给我 10 个更有点击欲望的短视频标题，尽量使用数字、问题、对比或结果式表达：___', '别先纠结唯一最佳，先拿到一批可比较的标题。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '标题池完成', description: '你已经拥有一批可筛选的标题候选。' },
+          checkpoint: makeCheckpoint('完成标题生成', '至少生成 10 个标题', '先多生成，再比较')
+        }),
+        makeNode({
+          type: 'guided practice',
+          title: '设计封面和发布文案',
+          objective: '完成视频上线前的最后包装动作。',
+          shortContent: '封面解决“第一眼看什么”，发布文案解决“发出去配什么话”。',
+          estimatedMinutes: 6,
+          exercise: makeExercise('完成封面与文案', ['生成 3 个封面文案方向。', '确定 1 个主封面方向。', '写 1 条发布文案。'], '封面方向 + 发布文案', ['封面文案简洁', '发布文案和视频主题一致']),
+          aiHelp: [
+            makeAiHelp('我不会做封面', 'AI 可以先给你封面文案、构图和关键词方向，不需要一开始就会设计。', '请根据这条视频内容，给我 3 个短视频封面方向，包括封面文案、构图建议和视觉关键词：___', '封面先追求信息清楚，再追求高级。'),
+            makeAiHelp('发布文案总是很普通', 'AI 可以帮你改得更像真实创作者发布时会写的话。', '请把这段发布文案改得更像短视频创作者会发的版本，要求自然、有互动感，不要太书面：___', '发布文案重点是自然，不是堆信息。')
+          ],
+          unlockCondition: '完成上一节点',
+          reward: { title: '包装素材完成', description: '你已经拥有可以真正上线的标题、封面和文案。' },
+          checkpoint: makeCheckpoint('完成包装素材', '至少提交 1 套可用封面方向和 1 条文案', '包装要和视频内容保持一致')
+        }),
+        makeNode({
+          type: 'checkpoint',
+          title: 'Chapter 6 通关确认',
+          objective: '确认你已经能把内容包装成一条可发布作品。',
+          shortContent: '最后一章会把整条流程复盘，并推动你完成 3 条完整视频。',
+          estimatedMinutes: 4,
+          exercise: makeExercise('提交发布包', ['提交 3 个标题。', '提交 1 套封面方向。', '提交 1 条发布文案。'], '可发布包装包', ['标题、封面、文案齐全']),
+          quiz: makeQuiz('下面哪一项最能提升用户“愿不愿意点开”的概率？', ['标题和封面是否清楚又吸引', '字幕颜色是否高级', '转场是否很多'], '标题和封面是否清楚又吸引', '点击发生在内容播放之前，所以包装非常关键。'),
+          aiHelp: [makeAiHelp('我总是选不出最终标题', 'AI 可以从点击欲望、清晰度、匹配度三个维度帮你做最后一轮筛选。', '请从下面这些标题里选出最适合发布的 3 个，并说明为什么：___', '选不出的时候，就看“是否清楚 + 是否有吸引力”。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: 'Chapter 6 已通关', description: '最后一章开始把整套工作流真正跑通。' },
+          checkpoint: makeCheckpoint('通过 Chapter 6', '发布包装包完成且小测通过', '你现在距离完整上线只差最后复盘和重复执行')
+        })
+      ]
+    },
+    {
+      id: 'chapter-7-workflow',
+      title: 'Chapter 7：完整工作流复盘与提效方案',
+      description: '把前面学到的全部动作串起来，形成稳定可复用的 AI 视频剪辑工作流。',
+      estimatedTime: '30 分钟',
+      chapterOutcome: '完成 3 条完整 AI 短视频，并总结自己的工作流。',
+      readings: [
+        makeReading('工作流设计基础', 'guide', '把重复动作整理成稳定流程，减少每次重做的成本。'),
+        makeReading('复盘模板', 'prompt', '通过固定问题快速发现内容和剪辑问题。')
+      ],
+      mapNodes: [
+        makeNode({
+          type: 'review',
+          title: '回看完整链路',
+          objective: '看清楚你已经掌握了哪些动作，以及这些动作如何串成一条完整流程。',
+          shortContent: '你已经完成了定位、选题、脚本、口播字幕、粗剪、包装。最后一章要把这些拼成真正可复制的工作流。',
+          estimatedMinutes: 4,
+          exercise: makeExercise('列出你的完整流程', ['按顺序写下从选题到发布的全部步骤。'], '一份完整工作流草稿', ['步骤顺序完整']),
+          aiHelp: [makeAiHelp('我觉得自己学了很多，但串不起来', 'AI 可以把你已完成的章节整理成一条清晰的工作流。', '请根据我已经学过的这些内容，帮我整理成一条从选题到发布的 AI 视频制作工作流：___', '复盘不是回忆细节，而是找出稳定步骤。')],
+          unlockCondition: '完成 Chapter 6',
+          reward: { title: '工作流草图建立', description: '你已经能看见整条流程的大框架。' },
+          checkpoint: makeCheckpoint('列出全流程', '写出完整制作顺序', '能复述出来，后面才方便优化')
+        }),
+        makeNode({
+          type: 'project task',
+          title: '完成第 1 条完整视频',
+          objective: '把整套流程完整跑通一次。',
+          shortContent: '第一条完整视频最重要的不是完美，而是闭环跑通。',
+          estimatedMinutes: 8,
+          exercise: makeExercise('跑通闭环', ['从选题库里选一个题。', '按流程完成脚本、口播字幕、粗剪、包装和发布准备。'], '第 1 条完整视频', ['完整走完流程', '成果可展示']),
+          aiHelp: [makeAiHelp('我一做完整闭环就慌', 'AI 可以把完整工作流拆成今天就能完成的小清单。', '请把完整 AI 视频制作流程拆成今天一天内可以完成的任务清单，适合零基础用户照着做。', '把完整闭环拆成小清单，会轻松很多。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '第 1 条视频完成', description: '你已经真正跑通了一次完整闭环。' },
+          checkpoint: makeCheckpoint('完成第一条完整视频', '成果可展示、流程完整', '第一条重点是跑通，不是追求极致')
+        }),
+        makeNode({
+          type: 'project task',
+          title: '完成第 2 和第 3 条视频',
+          objective: '把能力从“一次做出来”变成“连续做出来”。',
+          shortContent: '真正的商业能力，不是偶尔做出一条，而是能稳定做出多条。',
+          estimatedMinutes: 8,
+          exercise: makeExercise('完成 3 条作品目标', ['用同样流程再完成 2 条短视频。', '记录每条内容花了多长时间。'], '3 条完整视频作品', ['至少完成 3 条成品', '每条都能说明自己的流程']),
+          aiHelp: [makeAiHelp('第二条开始就没动力了', 'AI 可以帮你把“重复执行”变成更可坚持的短计划。', '请帮我把完成 3 条 AI 短视频的目标拆成一个 3 天执行计划，每天只做关键动作。', '重复能力的建立，来自稳定节奏，不来自一口气爆发。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '3 条作品完成', description: '你已经拥有一组真正能展示学习成果的作品。' },
+          checkpoint: makeCheckpoint('完成 3 条视频', '提交 3 条完整作品', '从 1 条到 3 条，才算真的掌握了流程')
+        }),
+        makeNode({
+          type: 'checkpoint',
+          title: 'Chapter 7 最终通关',
+          objective: '把这门技能收口成真正可重复执行的商业能力。',
+          shortContent: '当你能稳定做出作品，并说清楚自己的流程，这门技能就不再只是“学过”，而是“会用”。',
+          estimatedMinutes: 5,
+          exercise: makeExercise('提交你的 AI 视频工作流', ['整理你的步骤、常用 Prompt、标题模板和复盘方法。', '写下你之后会如何继续复用这套方法。'], '个人 AI 视频工作流手册', ['包含步骤、Prompt、模板、复盘方法']),
+          quiz: makeQuiz('学完整门课后，最重要的成果是什么？', ['记住所有术语', '能独立完成短视频从选题到发布的完整流程', '会打开很多工具'], '能独立完成短视频从选题到发布的完整流程', '真正的学习成果不是记住概念，而是具备可执行、可复用、可交付的能力。'),
+          aiHelp: [makeAiHelp('我不知道该怎么总结自己的方法', 'AI 可以帮你把已经完成的作品反推成一套个人工作流手册。', '请根据我完成的 3 条视频作品，帮我整理成一套可重复使用的 AI 视频剪辑工作流手册，包括步骤、常用 Prompt、复盘问题。', '好的工作流手册应该让下次的自己也能照着继续做。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: 'AI 视频剪辑技能通关', description: '你已经具备独立完成 AI 辅助短视频的商业基础能力。' },
+          checkpoint: makeCheckpoint('通过整门技能', '3 条视频成果 + 工作流手册 + 最终小测通过', '恭喜你正式通关 AI 视频剪辑技能')
+        })
+      ]
+    }
+  ]
+})
+
+const teaserSkill = (config) => buildSkill({
+  ...config,
+  description: `${config.title} 技能路径正在持续完善中，当前已开放技能概览和基础地图结构。`,
+  difficulty: 'easy',
+  learningOutcome: `完成 ${config.title} 路径后，你将能做出一份可展示的 AI 成果。`,
+  capabilityOutcome: config.capabilityOutcome || `掌握 ${config.title} 的基础商业表达与交付能力。`,
+  projectResult: config.projectResult || config.finalProject,
+  entryLabel: config.entryLabel || `进入${config.title}`,
+  estimatedDuration: '3 章 / 3 个节点',
+  freeStepCount: 2,
+  chapters: [
+    {
+      id: `${config.id}-chapter-1`,
+      title: 'Chapter 1：认识这条技能路径',
+      description: '理解这条技能最终会带来什么商业结果。',
+      estimatedTime: '10 分钟',
+      chapterOutcome: '完成个人学习目标记录。',
+      mapNodes: [
+        makeNode({
+          type: 'intro',
+          title: '技能总览',
+          objective: '理解这条技能最终能交付什么成果。',
+          shortContent: `先看懂 ${config.title} 会带你做出什么。`,
+          estimatedMinutes: 3,
+          exercise: makeExercise('记录学习目标', ['写下你想通过这门技能解决什么问题。'], '学习目标记录', ['目标足够具体']),
+          aiHelp: [makeAiHelp('我还不确定这门技能值不值得学', 'AI 可以先帮你把成果和适用场景讲清楚。', `请告诉我学会 ${config.title} 后，我可以做出什么可展示成果，以及适合哪些应用场景。`, '先看成果，再决定投入。')],
+          unlockCondition: '默认解锁',
+          reward: { title: '技能已开启', description: '你已经进入这条技能路径。' },
+          checkpoint: makeCheckpoint('完成技能概览', '写下你的学习目标', '目标越清楚，推进越容易')
+        }),
+        makeNode({
+          type: 'concept',
+          title: '理解核心能力模块',
+          objective: '知道这门技能通常由哪几个核心动作组成。',
+          shortContent: `${config.title} 的训练会按基础理解、动手实践、成果整理三段式展开。`,
+          estimatedMinutes: 3,
+          exercise: makeExercise('整理能力模块', ['写出你认为这门技能最关键的 3 个动作。'], '能力模块草稿', ['至少 3 个模块']),
+          aiHelp: [makeAiHelp('我不知道这门技能学哪些东西', 'AI 可以先给你一版适合零基础的能力结构图。', `请把 ${config.title} 这门技能拆成适合零基础学习的 3 到 5 个核心能力模块。`, '先掌握结构，再深入细节。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '能力框架建立', description: '你已经知道后面大概要学什么。' },
+          checkpoint: makeCheckpoint('列出核心模块', '写出 3 个核心动作', '不需要很准，但要有框架')
+        }),
+        makeNode({
+          type: 'checkpoint',
+          title: '技能预热完成',
+          objective: '确认你已经准备好进入后续完整内容。',
+          shortContent: '后续会继续补齐更完整的节点和实战内容。',
+          estimatedMinutes: 4,
+          exercise: makeExercise('完成预热确认', ['总结你最想先完成的一个成果。'], '预热确认记录', ['成果目标具体']),
+          aiHelp: [makeAiHelp('我还不确定该怎么开始', 'AI 可以给你一条最简单的入门路径。', `请给我一条学习 ${config.title} 的最短起步路径，适合零基础。`, '从最简单的一个成果开始。')],
+          unlockCondition: '完成上一节点',
+          reward: { title: '技能预热通关', description: '这条技能已进入待扩展状态。' },
+          checkpoint: makeCheckpoint('完成预热', '总结你的起步成果', '后续可继续扩展为完整地图')
+        })
+      ]
+    }
+  ]
+})
+
+const courseDatabase = {
+  'ai-editing-camp': aiEditingSkill,
+  'ai-digital-human': teaserSkill({
+    id: 'ai-digital-human',
+    category: 'digital-human',
+    title: 'AI数字人',
+    subtitle: '学会制作可讲解、可展示、可发布的数字人口播内容',
+    icon: '人',
+    marketValue: '适合教育、销售和知识内容场景，能提升标准化表达效率。',
+    capabilityOutcome: '能够用 AI 做出可讲解、可展示、可发布的数字人口播内容。',
+    finalProject: '完成 1 个可展示的数字人口播作品。',
+    projectResult: '1 个可展示的数字人口播成片。',
+    suitableFor: ['教育从业者', '知识创作者', '品牌运营']
+  }),
+  'ai-ppt-studio': teaserSkill({
+    id: 'ai-ppt-studio',
+    category: 'presentation',
+    title: 'AI PPT制作',
+    subtitle: '从不会搭结构，到做出能汇报、能展示的商业级 PPT',
+    icon: 'PPT',
+    marketValue: '适合职场汇报、咨询提案和教育培训场景。',
+    capabilityOutcome: '能够独立生成汇报级结构、页面内容和可展示的商业 PPT。',
+    finalProject: '完成 1 份可展示的商业级 AI PPT。',
+    projectResult: '1 份可展示的商业级 PPT 成果。',
+    suitableFor: ['职场新人', '顾问', '培训讲师']
+  }),
+  'ai-app-builder': teaserSkill({
+    id: 'ai-app-builder',
+    category: 'app',
+    title: 'AI App开发',
+    subtitle: '用 AI 搭出能展示、能验证想法的小应用',
+    icon: 'App',
+    marketValue: '适合创业验证、产品原型和接单展示。',
+    capabilityOutcome: '能够独立完成一个可演示、可验证想法的 AI 小应用。',
+    finalProject: '完成 1 个可演示的 AI 小应用。',
+    projectResult: '1 个可演示的 AI 小应用 Demo。',
+    suitableFor: ['创业者', '产品经理', '独立开发者']
+  }),
+  'ai-game-builder': teaserSkill({
+    id: 'ai-game-builder',
+    category: 'game',
+    title: 'AI 游戏开发',
+    subtitle: '从点子到可玩 Demo，快速做出小游戏作品',
+    icon: '游',
+    marketValue: '适合创意表达、作品集和轻量商业验证。',
+    capabilityOutcome: '能够把游戏点子转成一个可玩的 AI 小游戏作品。',
+    finalProject: '完成 1 个可玩的 AI 小游戏 Demo。',
+    projectResult: '1 个可玩的 AI 游戏 Demo。',
+    suitableFor: ['学生', '创意开发者', '作品集用户']
+  })
+}
+
+export default async function () {
+  const db = cloud.database()
+  const existingCourses = await db.collection('courses').get()
+  let removedCount = 0
+
+  for (const item of existingCourses.data || []) {
+    if (!courseDatabase[item._id]) {
+      try {
+        await db.collection('courses').doc(item._id).remove()
+        removedCount += 1
+      } catch (error) {
+        // Best-effort cleanup.
+      }
     }
   }
 
   let count = 0
   for (const [key, data] of Object.entries(courseDatabase)) {
-    await db.collection('courses').doc(key).set({
-      ...data
-    })
-    count++
+    await db.collection('courses').doc(key).set(data)
+    count += 1
   }
 
   return {
     success: true,
-    message: `太棒了！已成功将 ${count} 门彻底重构后的课程写入 courses 数据库中。本次不仅完美融合了保姆级真实注册/计费说明、强制配置面板UI与真实架构揭秘，还完全保留了最高级的 scoped validation 和引擎容错元数据，没有任何代码被截断！`
+    message: `已写入 ${count} 条技能路径，并尝试清理 ${removedCount} 条旧课程。当前主路径为 AI视频剪辑。`
   }
 }
